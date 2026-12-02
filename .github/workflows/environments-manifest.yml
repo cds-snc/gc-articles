@@ -89,7 +89,6 @@ jobs:
           STAG_APACHE=v$(yq '.staging.apache' < ./infrastructure/environments.yml)
           PROD_INFRASTRUCTURE=v$(yq '.production.infrastructure' < ./infrastructure/environments.yml)
           echo "$(cat ./infrastructure/environments.yml)"
-          # environments.yml can be modified by pull requests, so only allow safe version characters
           for VERSION in "$PROD_WORDPRESS" "$STAG_WORDPRESS" "$PROD_APACHE" "$STAG_APACHE" "$PROD_INFRASTRUCTURE"; do
             if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "::error::Invalid version in infrastructure/environments.yml"

@@ -22,7 +22,6 @@ if (isset($_GET['preview'])) {
         $previewID = intval($_GET['p']);
     }
 
-    // previews expose unpublished content, so only users who can edit the post may be redirected
     if (!is_user_logged_in()) {
         $currentUrl = set_url_scheme('http://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);
         wp_safe_redirect(wp_login_url($currentUrl));

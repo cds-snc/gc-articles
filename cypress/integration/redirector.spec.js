@@ -35,4 +35,17 @@ describe('Switch theme', () => {
         })
       });
     });
+
+    it('CDS Redirector theme does not redirect anonymous preview requests', () => {
+      cy.clearCookies();
+
+      cy.request({
+        url: "/?p=1&preview=true",
+        followRedirect: false,
+      }).then(resp => {
+        expect(resp.status).to.eq(302)
+        expect(resp.redirectedToUrl).to.contain("login")
+        expect(resp.redirectedToUrl).not.to.contain("example.com")
+      });
+    });
 });

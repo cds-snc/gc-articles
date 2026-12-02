@@ -89,6 +89,13 @@ jobs:
           STAG_APACHE=v$(yq '.staging.apache' < ./infrastructure/environments.yml)
           PROD_INFRASTRUCTURE=v$(yq '.production.infrastructure' < ./infrastructure/environments.yml)
           echo "$(cat ./infrastructure/environments.yml)"
+          # environments.yml can be modified by pull requests, so only allow safe version characters
+          for VERSION in "$PROD_WORDPRESS" "$STAG_WORDPRESS" "$PROD_APACHE" "$STAG_APACHE" "$PROD_INFRASTRUCTURE"; do
+            if [[ ! "$VERSION" =~ ^[0-9A-Za-z._-]+$ ]]; then
+              echo "::error::Invalid version in infrastructure/environments.yml"
+              exit 1
+            fi
+          done
           echo "PROD_WORDPRESS=${PROD_WORDPRESS}" >> "$GITHUB_OUTPUT"
           echo "STAG_WORDPRESS=${STAG_WORDPRESS}" >> "$GITHUB_OUTPUT"
           echo "PROD_APACHE=${PROD_APACHE}" >> "$GITHUB_OUTPUT"
@@ -127,17 +134,26 @@ jobs:
           
       - name: Container deploy environment
         id: environment
+        env:
+          PREV_PROD_WORDPRESS: ${{ steps.previous.outputs.PROD_WORDPRESS }}
+          PROD_WORDPRESS: ${{ steps.versions.outputs.PROD_WORDPRESS }}
+          PREV_STAG_WORDPRESS: ${{ steps.previous.outputs.STAG_WORDPRESS }}
+          STAG_WORDPRESS: ${{ steps.versions.outputs.STAG_WORDPRESS }}
+          PREV_PROD_APACHE: ${{ steps.previous.outputs.PROD_APACHE }}
+          PROD_APACHE: ${{ steps.versions.outputs.PROD_APACHE }}
+          PREV_STAG_APACHE: ${{ steps.previous.outputs.STAG_APACHE }}
+          STAG_APACHE: ${{ steps.versions.outputs.STAG_APACHE }}
         run: |
-          if [ ${{ steps.previous.outputs.PROD_WORDPRESS }} != ${{ steps.versions.outputs.PROD_WORDPRESS }} ]; then
+          if [ "$PREV_PROD_WORDPRESS" != "$PROD_WORDPRESS" ]; then
             echo "CONTAINER_DEPLOYMENT=production"
             echo "CONTAINER_DEPLOYMENT=production" >> "$GITHUB_OUTPUT"
-          elif [ ${{ steps.previous.outputs.STAG_WORDPRESS }} != ${{ steps.versions.outputs.STAG_WORDPRESS }} ]; then
+          elif [ "$PREV_STAG_WORDPRESS" != "$STAG_WORDPRESS" ]; then
             echo "CONTAINER_DEPLOYMENT=staging"
             echo "CONTAINER_DEPLOYMENT=staging" >> "$GITHUB_OUTPUT"
-          elif [ ${{ steps.previous.outputs.PROD_APACHE }} != ${{ steps.versions.outputs.PROD_APACHE }} ]; then
+          elif [ "$PREV_PROD_APACHE" != "$PROD_APACHE" ]; then
             echo "CONTAINER_DEPLOYMENT=production"
             echo "CONTAINER_DEPLOYMENT=production" >> "$GITHUB_OUTPUT"
-          elif [ ${{ steps.previous.outputs.STAG_APACHE }} != ${{ steps.versions.outputs.STAG_APACHE }} ]; then
+          elif [ "$PREV_STAG_APACHE" != "$STAG_APACHE" ]; then
             echo "CONTAINER_DEPLOYMENT=staging"
             echo "CONTAINER_DEPLOYMENT=staging" >> "$GITHUB_OUTPUT"
           else

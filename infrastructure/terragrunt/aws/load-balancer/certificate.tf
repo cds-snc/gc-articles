@@ -2,6 +2,7 @@ resource "aws_acm_certificate" "wordpress" {
   domain_name               = var.domain_name
   subject_alternative_names = ["*.${var.domain_name}"]
   validation_method         = "DNS"
+  key_algorithm             = "EC_secp384r1"
 
   tags = var.common_tags
 
@@ -16,35 +17,7 @@ resource "aws_acm_certificate" "wordpress_cloudfront" {
 
   domain_name               = var.domain_name
   subject_alternative_names = ["*.${var.domain_name}"]
-  validation_method         = "DNS"
-
-  tags = var.common_tags
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_acm_certificate" "wordpress_new" {
-  count                     = var.env == "production" ? 1 : 0
-  domain_name               = "articles.canada.ca"
-  subject_alternative_names = ["*.articles.canada.ca"]
-  validation_method         = "DNS"
-
-  tags = var.common_tags
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-# CloudFront certificate must be in us-east-1
-resource "aws_acm_certificate" "wordpress_new_cloudfront" {
-  provider = aws.us-east-1
-
-  count                     = var.env == "production" ? 1 : 0
-  domain_name               = "articles.canada.ca"
-  subject_alternative_names = ["*.articles.canada.ca"]
+  key_algorithm             = "EC_secp384r1"
   validation_method         = "DNS"
 
   tags = var.common_tags

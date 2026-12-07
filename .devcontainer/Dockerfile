@@ -1,4 +1,4 @@
-FROM node:26-alpine@sha256:5b1cae3b6a917e4c6ee860d8eb5bd77655e75f13964c061f8755ccbc29e64312 AS node
+FROM node:26-alpine@sha256:6f1cf0d806fd6aca7a9f10de5f02fa0fa9a63d27b42ff073159aae3168e92be3 AS node
 
 FROM wordpress:cli-php8.4@sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb
 

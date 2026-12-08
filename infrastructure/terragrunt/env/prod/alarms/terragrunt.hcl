@@ -68,7 +68,7 @@ inputs = {
   cloudfront_arn              = dependency.load-balancer.outputs.cloudfront_arn
   cloudfront_distribution_id  = dependency.load-balancer.outputs.cloudfront_distribution_id
   cloudfront_waf_web_acl_name = dependency.load-balancer.outputs.cloudfront_waf_web_acl_name
-  cloudfront_4xx_maximum      = 100
+  cloudfront_4xx_maximum      = 20
 
   ecs_cluster_name         = dependency.ecs.outputs.ecs_cluster_name
   ecs_event_log_group_name = dependency.ecs.outputs.ecs_event_log_group_name

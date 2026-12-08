@@ -8,7 +8,8 @@ In AWS, the requests between the Application Load Balancer (ALB) and the WordPre
 # Generate the certificate
 openssl req -x509 -nodes \
     -days 365 \
-    -newkey rsa:2048 \
+    -newkey ec \
+    -pkeyopt ec_paramgen_curve:secp384r1 \
     -keyout self-signed.key \
     -out self-signed.crt
 

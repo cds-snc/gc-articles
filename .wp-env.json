@@ -1,5 +1,5 @@
 {
-  "core": "https://wordpress.org/wordpress-7.2.0.zip",
+  "core": "WordPress/WordPress#7.2",
   "themes": [
     "./wordpress/wp-content/themes/cds-default",
     "./wordpress/wp-content/themes/cds-redirector"

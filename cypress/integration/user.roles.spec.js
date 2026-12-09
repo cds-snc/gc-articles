@@ -18,8 +18,7 @@ const allowedPages200 = [
 // defaults for "GC Editor"
 const blockedPages403 = [
     'themes.php',
-    'customize.php',
-    'admin.php?page=cds_notify_send'
+    'customize.php'
 ];
 
 const blockedPages500 = [

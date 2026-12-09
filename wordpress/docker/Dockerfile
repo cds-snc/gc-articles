@@ -31,9 +31,10 @@ RUN npm --unsafe-perm install
 ## Release build
 
 # when updating the Wordpress version, update the version in the files:
-#     - ~/wordpress/docker/local.Dockerfile
-#     - ~/github/workflows/ci.yml
-FROM wordpress:7.1.5-php8.4-fpm-alpine@sha256:c82e434cd1a220bcf5b81283d644369c5b40d73adffd8bc3ac65d2cdb4baa8a5
+#     - ./wordpress/docker/local.Dockerfile
+#     - ./.github/workflows/ci.yml
+#.    - ./.wp-env.json
+FROM wordpress:7.2.0-php8.4-fpm-alpine@sha256:0eba6de257f8c74d54659fd597a1f1992db0e90cc95fe0a47ca3be6990a5383e
 
 RUN apk add --no-cache $PHPIZE_DEPS \
     && apk upgrade --no-cache imagemagick imagemagick-webp \

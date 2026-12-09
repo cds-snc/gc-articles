@@ -388,11 +388,11 @@ p.smaller {
 }
 
 #adminmenu a,
-#adminmenu div.wp-menu-image:before {
+#adminmenu div.wp-menu-image {
   color: #284162;
 }
 
-#adminmenu .current div.wp-menu-image:before, #adminmenu .wp-has-current-submenu div.wp-menu-image:before, #adminmenu a.current:hover div.wp-menu-image:before, #adminmenu a.wp-has-current-submenu:hover div.wp-menu-image:before, #adminmenu li.wp-has-current-submenu a:focus div.wp-menu-image:before, #adminmenu li.wp-has-current-submenu.opensub div.wp-menu-image:before, #adminmenu li.wp-has-current-submenu:hover div.wp-menu-image:before {
+#adminmenu .current div.wp-menu-image, #adminmenu .wp-has-current-submenu div.wp-menu-image, #adminmenu a.current:hover div.wp-menu-image, #adminmenu a.wp-has-current-submenu:hover div.wp-menu-image, #adminmenu li.wp-has-current-submenu a:focus div.wp-menu-image, #adminmenu li.wp-has-current-submenu.opensub div.wp-menu-image, #adminmenu li.wp-has-current-submenu:hover div.wp-menu-image {
   color: #284162;
 }
 
@@ -404,8 +404,8 @@ p.smaller {
   background-color: #eaebed;
 }
 
-#adminmenu li.menu-top:not(.wp-has-current-submenu):hover div.wp-menu-image:before,
-#adminmenu li.opensub > a.menu-top div.wp-menu-image:before {
+#adminmenu li.menu-top:not(.wp-has-current-submenu):hover div.wp-menu-image,
+#adminmenu li.opensub > a.menu-top div.wp-menu-image {
   color: #0535d2;
 }
 

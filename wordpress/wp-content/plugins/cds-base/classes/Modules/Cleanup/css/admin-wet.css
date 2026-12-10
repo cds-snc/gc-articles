@@ -392,7 +392,7 @@ p.smaller {
   color: #284162;
 }
 
-#adminmenu .current div.wp-menu-image, #adminmenu .wp-has-current-submenu div.wp-menu-image, #adminmenu a.current:hover div.wp-menu-image, #adminmenu a.wp-has-current-submenu:hover div.wp-menu-image, #adminmenu li.wp-has-current-submenu a:focus div.wp-menu-image, #adminmenu li.wp-has-current-submenu.opensub div.wp-menu-image, #adminmenu li.wp-has-current-submenu:hover div.wp-menu-image {
+#adminmenu li.current div.wp-menu-image, #adminmenu li.wp-has-current-submenu div.wp-menu-image, #adminmenu a.current:hover div.wp-menu-image, #adminmenu a.wp-has-current-submenu:hover div.wp-menu-image, #adminmenu li.wp-has-current-submenu a:focus div.wp-menu-image, #adminmenu li.wp-has-current-submenu.opensub div.wp-menu-image, #adminmenu li.wp-has-current-submenu:hover div.wp-menu-image {
   color: #284162;
 }
 

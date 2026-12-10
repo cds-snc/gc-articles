@@ -5,13 +5,13 @@ module "rds_cluster" {
   source = "github.com/cds-snc/terraform-modules//rds?ref=v14.0.1"
   name   = "wordpress"
 
-  database_name  = var.database_name
+  database_name  = data.aws_secretsmanager_secret_version.database_name.secret_string
   engine         = "aurora-mysql"
   engine_version = "8.0.mysql_aurora.3.11.1"
   instances      = var.database_instances_count
   instance_class = var.database_instance_class
-  username       = var.database_username
-  password       = var.database_password
+  username       = data.aws_secretsmanager_secret_version.database_username.secret_string
+  password       = data.aws_secretsmanager_secret_version.database_password.secret_string
 
   # Enable audit logging
   db_cluster_parameter_group_name = aws_rds_cluster_parameter_group.enable_audit_logging_v8.name

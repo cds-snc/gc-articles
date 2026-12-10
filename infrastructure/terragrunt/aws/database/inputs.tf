@@ -17,16 +17,19 @@ variable "database_performance_insights_enabled" {
 variable "database_name" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 
 variable "database_username" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 
 variable "database_password" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 
 variable "private_subnet_ids" {

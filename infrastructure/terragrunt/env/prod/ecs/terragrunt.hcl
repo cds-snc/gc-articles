@@ -97,6 +97,26 @@ inputs = {
   scale_out_cooldown     = 60
   scale_threshold_cpu    = 20
   scale_threshold_memory = 40
+
+  # Values managed in the AWS console (Secrets Manager)
+  c3_aws_access_key_id       = "MANAGED_IN_CONSOLE"
+  c3_aws_secret_access_key   = "MANAGED_IN_CONSOLE"
+  default_notify_api_key     = "MANAGED_IN_CONSOLE"
+  encryption_key             = "MANAGED_IN_CONSOLE"
+  jwt_auth_secret_key        = "MANAGED_IN_CONSOLE"
+  s3_uploads_bucket          = "MANAGED_IN_CONSOLE"
+  s3_uploads_key             = "MANAGED_IN_CONSOLE"
+  s3_uploads_secret          = "MANAGED_IN_CONSOLE"
+  wordpress_auth_key         = "MANAGED_IN_CONSOLE"
+  wordpress_auth_salt        = "MANAGED_IN_CONSOLE"
+  wordpress_logged_in_key    = "MANAGED_IN_CONSOLE"
+  wordpress_logged_in_salt   = "MANAGED_IN_CONSOLE"
+  wordpress_nonce_key        = "MANAGED_IN_CONSOLE"
+  wordpress_nonce_salt       = "MANAGED_IN_CONSOLE"
+  wordpress_secure_auth_key  = "MANAGED_IN_CONSOLE"
+  wordpress_secure_auth_salt = "MANAGED_IN_CONSOLE"
+  wpml_site_key              = "MANAGED_IN_CONSOLE"
+  zendesk_api_url            = "MANAGED_IN_CONSOLE"
 }
 
 terraform {

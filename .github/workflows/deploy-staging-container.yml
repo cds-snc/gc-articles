@@ -69,14 +69,14 @@ jobs:
           TRUFFLEHOG_VERSION: NONE
 
       - name: Configure AWS credentials using OIDC
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::729164266357:role/gc-articles-plan
           role-session-name: TFPlanECS
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Terragrunt plan ecs
-        uses: cds-snc/terraform-plan@e08baaf605af7604ca7a138b6115be6dbd2882e8 # v5.0.5
+        uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/staging/ecs"
           comment-delete: "true"
@@ -126,7 +126,7 @@ jobs:
           TRUFFLEHOG_VERSION: NONE
 
       - name: Configure AWS credentials using OIDC
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::729164266357:role/gc-articles-apply
           role-session-name: TFApplyECS

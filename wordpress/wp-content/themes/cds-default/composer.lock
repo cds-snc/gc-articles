@@ -1865,12 +1865,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/wp-cli/wp-cli.git",
-                "reference": "cf989cb581bd49aef4f339cf1d5c1db1dfbb8357"
+                "reference": "b906374b3ceb5a70eae7dbd35ba7ed98b098a359"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/wp-cli/wp-cli/zipball/cf989cb581bd49aef4f339cf1d5c1db1dfbb8357",
-                "reference": "cf989cb581bd49aef4f339cf1d5c1db1dfbb8357",
+                "url": "https://api.github.com/repos/wp-cli/wp-cli/zipball/b906374b3ceb5a70eae7dbd35ba7ed98b098a359",
+                "reference": "b906374b3ceb5a70eae7dbd35ba7ed98b098a359",
                 "shasum": ""
             },
             "require": {
@@ -1942,7 +1942,7 @@
                 "issues": "https://github.com/wp-cli/wp-cli/issues",
                 "source": "https://github.com/wp-cli/wp-cli"
             },
-            "time": "2026-12-04T22:17:59+00:00"
+            "time": "2026-12-09T21:28:00+00:00"
         },
         {
             "name": "wp-coding-standards/wpcs",

@@ -76,7 +76,7 @@ services:
 
   composer:
     restart: 'no'
-    image: composer/composer:latest@sha256:a56847da3e25d17432fb33a49764b0971fff4f9f9276a42d37973558b2ad308f
+    image: composer/composer:latest@sha256:4838f65bd8cb62ea346ae7eb9405c2f959514d532dfaad642abfb5a1ed738a6e
     env_file: .env
     command: >
       /bin/bash -c '

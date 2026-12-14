@@ -7,7 +7,7 @@ module "rds_cluster" {
 
   database_name  = data.aws_secretsmanager_secret_version.database_name.secret_string
   engine         = "aurora-mysql"
-  engine_version = "8.0.mysql_aurora.3.11.1"
+  engine_version = "8.0.mysql_aurora.3.14.0"
   instances      = var.database_instances_count
   instance_class = var.database_instance_class
   username       = data.aws_secretsmanager_secret_version.database_username.secret_string

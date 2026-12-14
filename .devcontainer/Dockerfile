@@ -1,6 +1,6 @@
 FROM node:26-alpine@sha256:a85c917db887075c282eb60f0877fc22fe5e125ba27b6b35e8a711992fa0b483 AS node
 
-FROM wordpress:cli-php8.4@sha256:362b0110c817e7ac79dafadf7d4b12bd78bf8abd5e136f0c302407f400797c41
+FROM wordpress:cli-php8.4@sha256:71a682b2bdc25225f66f86a0ded59f96e1ea155255a5eb2198ca9d6ef1bedefd
 
 COPY --from=node /usr/local/share /usr/local/share
 COPY --from=node /usr/local/lib /usr/local/lib

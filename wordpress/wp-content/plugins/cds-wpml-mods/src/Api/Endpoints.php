@@ -34,6 +34,11 @@ class Endpoints extends BaseEndpoint
         return current_user_can('edit_posts');
     }
 
+    protected function forbidden(): WP_Error
+    {
+        return new WP_Error('rest_forbidden', __('Sorry, you are not allowed to access this post', 'cds-wp-mods'), array( 'status' => 403 ));
+    }
+
     public function registerRestRoutes()
     {
         // Get available pages by language
@@ -154,6 +159,10 @@ class Endpoints extends BaseEndpoint
         $originalPost = get_post(intval($request['id']));
         $targetPost = get_post(intval($request['translationId']));
 
+        if (!current_user_can('edit_post', $originalPost->ID) || !current_user_can('edit_post', $targetPost->ID)) {
+            return $this->forbidden();
+        }
+
         try {
             $originalPostLanguage = $this->post->getLanguageCodeOfPostObject($originalPost);
             $targetPostLanguage = $this->post->getLanguageCodeOfPostObject($targetPost);
@@ -203,6 +212,10 @@ class Endpoints extends BaseEndpoint
             return new WP_Error('post_not_found', __('The post you are looking for does not exist', 'cds-wp-mods'), array( 'status' => 404 ));
         }
 
+        if (!current_user_can('read_post', $post->ID)) {
+            return $this->forbidden();
+        }
+
         try {
             $response = new WP_REST_Response($this->post->buildResponseObject(post: $post, withTranslations: true));
         } catch (Exception $e) {
@@ -228,6 +241,10 @@ class Endpoints extends BaseEndpoint
 
         if (is_null($post)) {
             return new WP_Error('post_not_found', __('The post you are looking for does not exist', 'cds-wp-mods'), array( 'status' => 404 ));
+        }
+
+        if (!current_user_can('edit_post', $post->ID)) {
+            return $this->forbidden();
         }
 
         try {

@@ -34,6 +34,10 @@ class Post
         );
 
         $posts = array_filter(get_posts($args), function ($post) use ($language_code) {
+            if (!current_user_can('read_post', $post->ID)) {
+                return false;
+            }
+
             global $sitepress;
             $postLanguage = $sitepress->get_language_for_element($post->ID, 'post_' . $post->post_type);
 

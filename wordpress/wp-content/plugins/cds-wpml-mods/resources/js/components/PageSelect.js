@@ -40,6 +40,7 @@ export const PageSelect = () => {
         'untranslated': (label) => `“${label}” ${__('will be assigned as translation for this', "cds-wpml-mods")} ${type}.`,
         'translated': (label) => `${__('⚠️ This will unlink the existing translation for', "cds-wpml-mods")} “${label}”.`,
         'translated_post_id': (label) => `“${label}” ${__('is the current translation for this', "cds-wpml-mods")} ${type}.`,
+        'hidden': () => `${__('This', "cds-wpml-mods")} ${type} ${__('has a translation you do not have permission to view. It will stay linked unless you choose another option.', "cds-wpml-mods")}`,
     }
 
     const [isLoading, setIsLoading] = useState(true);
@@ -48,6 +49,7 @@ export const PageSelect = () => {
     const [page, setPage] = useState(emptyPage);
     const [hintText, setHintText] = useState(hintTexts['empty']());
     const [isSavingProcess, setSavingProcess] = useState(false);
+    const [selectionChanged, setSelectionChanged] = useState(false);
 
     /* Triggers when the "publish" or "update" button is clicked */
     /* https://github.com/WordPress/gutenberg/issues/17632#issuecomment-1153888435 */
@@ -60,6 +62,10 @@ export const PageSelect = () => {
     });
 
     const updatePost = async () => {
+        if (post && post.has_hidden_translation && !selectionChanged) {
+            return;
+        }
+
         setIsLoading(true)
 
         let args = {
@@ -78,8 +84,8 @@ export const PageSelect = () => {
 
             if (response.ID) {
                 setPost(response)
+                setSelectionChanged(false)
             }
-        } catch (err) {
             const message = err.status === 403
                 ? __('You do not have permission to change the translation for this content.', "cds-wpml-mods")
                 : __('The translation could not be saved.', "cds-wpml-mods");
@@ -148,10 +154,13 @@ export const PageSelect = () => {
         if(post && post.translated_post_id === page.value) {
             hintTextIndex = 'translated_post_id'
         }
+        if(post && post.has_hidden_translation && !selectionChanged) {
+            hintTextIndex = 'hidden'
+        }
         setHintText(hintTexts[hintTextIndex](page.label))
 
         _removeWPMLPanel()
-    }, [page, post, hintTexts]);
+    }, [page, post, selectionChanged, hintTexts]);
 
     useEffect(() => {
         if (isSavingProcess) {
@@ -170,6 +179,7 @@ export const PageSelect = () => {
                     // "value" of selected option is returned as a string (our 'pages' array contains integers)
                     const _selectedPage = pages.find(p => parseInt(value) === p.value)
                     setPage(_selectedPage)
+                    setSelectionChanged(true)
                 }}
             >
                 <option value={emptyPage.value}>

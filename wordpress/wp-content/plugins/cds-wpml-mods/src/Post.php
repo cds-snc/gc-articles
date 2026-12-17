@@ -130,10 +130,14 @@ class Post
             // translated_post_id
             $altLanguage = $language_code === 'en' ? 'fr' : 'en';
             $translatedPostID = $this->getTranslatedPostID($post, $altLanguage);
-            $tempPostObj['translated_post_id'] = $translatedPostID;
+            $canReadTranslation = !is_null($translatedPostID) && current_user_can('read_post', $translatedPostID);
+
+            $tempPostObj['translated_post_id'] = $canReadTranslation ? $translatedPostID : null;
 
             // is_translated
             $tempPostObj['is_translated'] = !is_null($translatedPostID);
+
+            $tempPostObj['has_hidden_translation'] = !is_null($translatedPostID) && !$canReadTranslation;
         }
 
 

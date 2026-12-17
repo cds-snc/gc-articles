@@ -35,9 +35,13 @@ test('buildResponseObject assert response object with no translation', function 
 test('buildResponseObject assert response object with translation', function () {
 	global $sitepress;
 
+	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
+
+	$translationId = $this->factory()->post->create();
+
 	$sitepress = Mockery::mock('\SitePress');
 	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
-	$sitepress->shouldReceive("get_object_id")->andReturn(2);
+	$sitepress->shouldReceive("get_object_id")->andReturn($translationId);
 
 	$postClass = new Post();
 
@@ -51,8 +55,32 @@ test('buildResponseObject assert response object with translation', function () 
 		'post_title' => $post->post_title,
 		'post_type' => 'post',
 		'language_code' => 'en',
-		'translated_post_id' => 2,
-		'is_translated' => true
+		'translated_post_id' => $translationId,
+		'is_translated' => true,
+		'has_hidden_translation' => false
+	]);
+});
+
+test('buildResponseObject hides a translation the user cannot read', function () {
+	global $sitepress;
+
+	$adminId = $this->factory()->user->create(['role' => 'administrator']);
+	$hiddenId = $this->factory()->post->create(['post_status' => 'private', 'post_author' => $adminId]);
+
+	$sitepress = Mockery::mock('\SitePress');
+	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
+	$sitepress->shouldReceive("get_object_id")->andReturn($hiddenId);
+
+	wp_set_current_user($this->factory()->user->create(['role' => 'contributor']));
+
+	$post = get_post($this->factory()->post->create(['post_status' => 'publish', 'post_author' => $adminId]));
+
+	$responseObj = (new Post())->buildResponseObject($post, withTranslations: true);
+
+	expect($responseObj)->toMatchArray([
+		'translated_post_id' => null,
+		'is_translated' => true,
+		'has_hidden_translation' => true
 	]);
 });
 

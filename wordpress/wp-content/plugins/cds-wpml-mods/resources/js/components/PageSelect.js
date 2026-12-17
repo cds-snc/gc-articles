@@ -1,6 +1,6 @@
 const { SelectControl } = wp.components;
 const { useState, useEffect } = wp.element;
-const { select, subscribe } = wp.data;
+const { select, subscribe, dispatch } = wp.data;
 const { __ } = wp.i18n;
 
 import { getData, sendData } from '../util/fetch.js';
@@ -73,10 +73,19 @@ export const PageSelect = () => {
             args.method = 'DELETE';
         }
 
-        const response = await sendData(args)
+        try {
+            const response = await sendData(args)
 
-        if (response.ID) {
-            setPost(response)
+            if (response.ID) {
+                setPost(response)
+            }
+        } catch (err) {
+            const message = err.status === 403
+                ? __('You do not have permission to change the translation for this content.', "cds-wpml-mods")
+                : __('The translation could not be saved.', "cds-wpml-mods");
+
+            dispatch('core/notices').createErrorNotice(message, { id: 'cds-wpml-translation-error' });
+        } finally {
             setIsLoading(false)
         }
     };

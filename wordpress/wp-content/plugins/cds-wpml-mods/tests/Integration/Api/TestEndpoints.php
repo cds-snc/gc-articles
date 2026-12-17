@@ -383,7 +383,6 @@ test('translation mutations require edit_post on the posts involved', function($
 
 	expect($this->server->dispatch($request)->get_status())->toBe(403);
 
-	// The other post of the pair is checked as well
 	$request = new WP_REST_Request($method, "/cds/wpml/posts/{$ownPost}/translation");
 	$request->set_query_params(['translationId' => $publishedPost]);
 

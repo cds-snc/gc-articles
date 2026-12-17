@@ -34,7 +34,7 @@ RUN npm --unsafe-perm install
 #     - ./wordpress/docker/local.Dockerfile
 #     - ./.github/workflows/ci.yml
 #.    - ./.wp-env.json
-FROM wordpress:7.2.0-php8.4-fpm-alpine@sha256:0eba6de257f8c74d54659fd597a1f1992db0e90cc95fe0a47ca3be6990a5383e
+FROM wordpress:7.2.0-php8.4-fpm-alpine@sha256:4db32c57c8def1a93ce4e7b97e3c893b90688c617cd5fd328eb18a8d49b8b222
 
 RUN apk add --no-cache $PHPIZE_DEPS \
     && apk upgrade --no-cache imagemagick imagemagick-webp \

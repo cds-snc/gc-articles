@@ -34,6 +34,37 @@ class Endpoints extends BaseEndpoint
         return current_user_can('edit_posts');
     }
 
+    /**
+     * Changing a translation association is an edit of every post it touches
+     * (both posts, plus any existing counterpart that gets detached), so require
+     * the per-post `edit_post` capability rather than just `edit_posts`.
+     * Non-existent posts are left to the validators/handlers to report.
+     */
+    public function canEditTranslation(WP_REST_Request $request): bool
+    {
+        if (!$this->hasPermission()) {
+            return false;
+        }
+
+        foreach (['id', 'translationId'] as $param) {
+            $post = get_post(intval($request[$param]));
+
+            if (!$post) {
+                continue;
+            }
+
+            $postIds = [$post->ID, $this->post->getTranslatedPostID($post)];
+
+            foreach (array_filter($postIds) as $postId) {
+                if (!current_user_can('edit_post', $postId)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     public function registerRestRoutes()
     {
         // Get available pages by language
@@ -49,8 +80,8 @@ class Endpoints extends BaseEndpoint
         register_rest_route($this->namespace, 'posts/(?P<id>[\d]+)/translation', [
             'methods' => 'POST',
             'callback' => [$this, 'saveTranslation'],
-            'permission_callback' => function () {
-                return $this->hasPermission();
+            'permission_callback' => function (WP_REST_Request $request) {
+                return $this->canEditTranslation($request);
             },
             'args' => [
                 'translationId' => [
@@ -108,8 +139,8 @@ class Endpoints extends BaseEndpoint
         register_rest_route($this->namespace, '/posts/(?P<id>[\d]+)/translation', [
             'methods'             => 'DELETE',
             'callback'            => [$this, 'unsetTranslation'],
-            'permission_callback' => function () {
-                return $this->hasPermission();
+            'permission_callback' => function (WP_REST_Request $request) {
+                return $this->canEditTranslation($request);
             }
         ]);
     }

@@ -362,3 +362,48 @@ test('unsetTranslation error on bad ID', function() {
 		->toBeArray()
 		->toHaveKey('code', 'post_not_found');
 });
+
+test('translation mutations require edit_post on the posts involved', function($method) {
+	global $sitepress;
+
+	$sitepress = Mockery::mock('\SitePress');
+	$sitepress->shouldReceive("get_language_for_element")->andReturnUsing(fn($id) => $id % 2 ? 'en' : 'fr');
+	$sitepress->shouldReceive("get_object_id")->andReturn(null);
+
+	$author = $this->factory()->user->create(['role' => 'author']);
+	$contributor = $this->factory()->user->create(['role' => 'contributor']);
+
+	$ownPost = $this->factory()->post->create(['post_author' => $contributor, 'post_status' => 'draft']);
+	$publishedPost = $this->factory()->post->create(['post_author' => $author, 'post_status' => 'publish']);
+
+	wp_set_current_user($contributor);
+
+	$request = new WP_REST_Request($method, "/cds/wpml/posts/{$publishedPost}/translation");
+	$request->set_query_params(['translationId' => $ownPost]);
+
+	expect($this->server->dispatch($request)->get_status())->toBe(403);
+
+	// The other post of the pair is checked as well
+	$request = new WP_REST_Request($method, "/cds/wpml/posts/{$ownPost}/translation");
+	$request->set_query_params(['translationId' => $publishedPost]);
+
+	expect($this->server->dispatch($request)->get_status())->toBe(403);
+})->with(['POST', 'DELETE'])->group('wpml');
+
+test('unsetTranslation allowed when user can edit the post', function() {
+	global $sitepress;
+
+	$sitepress = Mockery::mock('\SitePress');
+	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
+	$sitepress->shouldReceive("get_object_id")->andReturn(null);
+	$sitepress->shouldReceive("set_element_language_details_action");
+
+	$contributor = $this->factory()->user->create(['role' => 'contributor']);
+	$ownPost = $this->factory()->post->create(['post_author' => $contributor, 'post_status' => 'draft']);
+
+	wp_set_current_user($contributor);
+
+	$request = new WP_REST_Request('DELETE', "/cds/wpml/posts/{$ownPost}/translation");
+
+	expect($this->server->dispatch($request)->get_status())->toBe(200);
+})->group('wpml');

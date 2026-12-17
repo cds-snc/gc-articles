@@ -17,6 +17,8 @@ Host the GC Articles WordPress site in an Amazon Elastic Container Service (ECS)
 ## Environment variables
 
 The following Terraform variables are required:
+* `apache_cert`: Self-signed TLS certificate (PEM) used by the Apache sidecar for ALB to container encryption
+* `apache_key`: Private key (PEM) for the Apache self-signed TLS certificate
 * `database_name`: Name of the database to create in the RDS cluster
 * `database_username`: Root database user
 * `database_password`: Root database user's password

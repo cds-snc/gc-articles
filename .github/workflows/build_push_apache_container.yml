@@ -63,8 +63,6 @@ jobs:
           --push \
           --platform linux/arm64 \
           --build-arg git_sha="$GITHUB_SHA" \
-          --build-arg APACHE_KEY="${{ secrets.STAGING_WORDPRESS_APACHE_KEY }}" \
-          --build-arg APACHE_CERT="${{ secrets.STAGING_WORDPRESS_APACHE_CERT }}" \
           -t "${{ env.STAGING_ECR_REGISTRY }}/${{ env.REPO_NAME }}:${{ env.IMAGE_TAG }}" \
           -f ./wordpress/docker/apache/Dockerfile .
     
@@ -113,8 +111,6 @@ jobs:
           --push \
           --platform linux/arm64 \
           --build-arg git_sha="$GITHUB_SHA" \
-          --build-arg APACHE_KEY="${{ secrets.PRODUCTION_WORDPRESS_APACHE_KEY }}" \
-          --build-arg APACHE_CERT="${{ secrets.PRODUCTION_WORDPRESS_APACHE_CERT }}" \
           -t "${{ env.PRODUCTION_ECR_REGISTRY }}/${{ env.REPO_NAME }}:${{ env.IMAGE_TAG }}" \
           -f ./wordpress/docker/apache/Dockerfile .
 

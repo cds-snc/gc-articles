@@ -2,20 +2,15 @@ FROM httpd:2.4.71-alpine@sha256:74282c437088e363491f2c4e3aa035d74d4315a61a2312a0
 
 WORKDIR /usr/src/wordpress
 
-# Setup self-signed certs
-ARG APACHE_CERT
-ARG APACHE_KEY
-
-RUN echo "$APACHE_CERT" > /usr/local/apache2/conf/server.crt \
-    && echo "$APACHE_KEY" > /usr/local/apache2/conf/server.key
-
 RUN apk update \
     && apk upgrade \
     && apk add libcap procps \
     && setcap 'cap_net_bind_service=+ep' /usr/local/apache2/bin/httpd \
-    && chown www-data:www-data /usr/local/apache2/logs
+    && chown www-data:www-data /usr/local/apache2/logs \
+    && install -d -m 700 -o www-data -g www-data /usr/local/apache2/tls
 
 # Copy config
+COPY --chmod=755 ./wordpress/docker/apache/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY ./wordpress/docker/apache/httpd.conf /usr/local/apache2/conf/httpd.conf
 COPY ./wordpress/docker/apache/conf.d/php-fpm.conf /usr/local/apache2/conf.d/php-fpm.conf
 COPY ./wordpress/docker/apache/conf.d/default-site-ssl.conf /usr/local/apache2/conf.d/default-site-ssl.conf
@@ -32,3 +27,6 @@ RUN sed -i \
 USER www-data
 
 EXPOSE 80 443
+
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["httpd-foreground"]

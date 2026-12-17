@@ -67,6 +67,8 @@ data "aws_iam_policy_document" "wordpress_ecs_task_get_secret_value" {
       var.database_name_secret_arn,
       var.database_username_secret_arn,
       var.database_password_secret_arn,
+      aws_secretsmanager_secret_version.apache_cert.arn,
+      aws_secretsmanager_secret_version.apache_key.arn,
       aws_secretsmanager_secret_version.default_notify_api_key.arn,
       aws_secretsmanager_secret_version.encryption_key.arn,
       aws_secretsmanager_secret_version.s3_uploads_bucket.arn,

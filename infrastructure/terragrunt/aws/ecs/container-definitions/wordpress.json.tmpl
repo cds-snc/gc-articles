@@ -18,6 +18,16 @@
          "protocol": "tcp"
        }
      ],
+     "secrets": [
+       {
+         "name": "APACHE_CERT",
+         "valueFrom": "${APACHE_CERT}"
+       },
+       {
+         "name": "APACHE_KEY",
+         "valueFrom": "${APACHE_KEY}"
+       }
+     ],
      "volumesFrom": [
         {
           "sourceContainer": "wordpress",

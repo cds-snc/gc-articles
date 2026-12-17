@@ -384,37 +384,6 @@ test('getTranslation forbidden for post the user cannot read', function() {
 	expect($response->get_data())->not->toHaveKey('post_title');
 });
 
-test('unsetTranslation forbidden for post the user cannot edit', function() {
-	$adminID = $this->factory()->user->create(['role' => 'administrator']);
-	$postID = $this->factory()->post->create(['post_status' => 'publish', 'post_author' => $adminID]);
-
-	actAsWriter();
-
-	$response = $this->server->dispatch(new WP_REST_Request('DELETE', "/cds/wpml/posts/{$postID}/translation"));
-
-	expect($response->get_status())->toBe(403);
-});
-
-test('saveTranslation forbidden for posts the user cannot edit', function() {
-	global $sitepress;
-
-	$sitepress = Mockery::mock('\SitePress');
-	$sitepress->shouldReceive("get_language_for_element")->andReturn('en', 'fr');
-	$sitepress->shouldNotReceive("set_element_language_details_action");
-
-	$adminID = $this->factory()->user->create(['role' => 'administrator']);
-	$postID = $this->factory()->post->create(['post_status' => 'publish', 'post_author' => $adminID]);
-	$translationID = $this->factory()->post->create(['post_status' => 'publish', 'post_author' => $adminID]);
-
-	actAsWriter();
-
-	$request = new WP_REST_Request('POST', "/cds/wpml/posts/{$postID}/translation");
-	$request->set_query_params(['translationId' => $translationID]);
-	$response = $this->server->dispatch($request);
-
-	expect($response->get_status())->toBe(403);
-});
-
 test('unsetTranslation error on bad ID', function() {
 	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
 
@@ -434,3 +403,97 @@ test('unsetTranslation error on bad ID', function() {
 		->toBeArray()
 		->toHaveKey('code', 'post_not_found');
 });
+
+/**
+ * A contributor's French draft, another author's published English post, and that
+ * author's draft and published French posts, with WPML lookups driven by $links.
+ */
+function setUpTranslationPermissions(WP_UnitTest_Factory $factory, array $links = []): array
+{
+	global $sitepress;
+
+	$author = $factory->user->create(['role' => 'author']);
+	$contributor = $factory->user->create(['role' => 'contributor']);
+
+	$posts = [
+		'ownDraft' => $factory->post->create(['post_author' => $contributor, 'post_status' => 'draft']),
+		'published' => $factory->post->create(['post_author' => $author, 'post_status' => 'publish']),
+		'othersDraft' => $factory->post->create(['post_author' => $author, 'post_status' => 'draft']),
+		'othersFrench' => $factory->post->create(['post_author' => $author, 'post_status' => 'publish']),
+	];
+	$languages = [$posts['ownDraft'] => 'fr', $posts['othersFrench'] => 'fr'];
+	$linkedIds = [];
+	foreach ($links as $from => $to) {
+		$linkedIds[$posts[$from]] = $posts[$to];
+		$linkedIds[$posts[$to]] = $posts[$from];
+	}
+
+	$sitepress = Mockery::mock('\SitePress');
+	$sitepress->shouldReceive('get_language_for_element')->andReturnUsing(fn($id) => $languages[$id] ?? 'en');
+	$sitepress->shouldReceive('get_object_id')->andReturnUsing(fn($id) => $linkedIds[$id] ?? null);
+	$sitepress->shouldReceive('get_element_trid')->andReturn('1');
+	$sitepress->shouldReceive('set_element_language_details_action');
+
+	wp_set_current_user($contributor);
+
+	return $posts;
+}
+
+function translationRequest(string $method, int $postId, ?int $translationId = null): WP_REST_Request
+{
+	$request = new WP_REST_Request($method, "/cds/wpml/posts/{$postId}/translation");
+
+	if ($translationId) {
+		$request->set_query_params(['translationId' => $translationId]);
+	}
+
+	return $request;
+}
+
+test('translation changes require edit_post on the post being changed', function($method) {
+	$posts = setUpTranslationPermissions($this->factory());
+
+	$response = $this->server->dispatch(translationRequest($method, $posts['published'], $posts['ownDraft']));
+
+	expect($response->get_status())->toBe(403);
+})->with(['POST', 'DELETE'])->group('wpml');
+
+test('saveTranslation allows linking to a readable target with no translation', function() {
+	$posts = setUpTranslationPermissions($this->factory());
+
+	$response = $this->server->dispatch(translationRequest('POST', $posts['ownDraft'], $posts['published']));
+
+	expect($response->get_status())->toBe(200);
+})->group('wpml');
+
+test('saveTranslation allows re-saving the existing link', function() {
+	$posts = setUpTranslationPermissions($this->factory(), ['ownDraft' => 'published']);
+
+	$response = $this->server->dispatch(translationRequest('POST', $posts['ownDraft'], $posts['published']));
+
+	expect($response->get_status())->toBe(200);
+})->group('wpml');
+
+test('saveTranslation rejects a target the user cannot read', function() {
+	$posts = setUpTranslationPermissions($this->factory());
+
+	$response = $this->server->dispatch(translationRequest('POST', $posts['ownDraft'], $posts['othersDraft']));
+
+	expect($response->get_status())->toBe(403);
+})->group('wpml');
+
+test('saveTranslation rejects breaking the target\'s link to a post the user cannot edit', function() {
+	$posts = setUpTranslationPermissions($this->factory(), ['published' => 'othersFrench']);
+
+	$response = $this->server->dispatch(translationRequest('POST', $posts['ownDraft'], $posts['published']));
+
+	expect($response->get_status())->toBe(403);
+})->group('wpml');
+
+test('unsetTranslation allows unlinking an editable post from a post the user cannot edit', function() {
+	$posts = setUpTranslationPermissions($this->factory(), ['ownDraft' => 'published']);
+
+	$response = $this->server->dispatch(translationRequest('DELETE', $posts['ownDraft']));
+
+	expect($response->get_status())->toBe(200);
+})->group('wpml');

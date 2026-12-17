@@ -39,6 +39,43 @@ class Endpoints extends BaseEndpoint
         return new WP_Error('rest_forbidden', __('Sorry, you are not allowed to access this post', 'cds-wp-mods'), array( 'status' => 403 ));
     }
 
+    /**
+     * Mirrors WPML's "This is a translation of" box: the user must be able to edit the
+     * post being changed and read the target, and may only break an existing link on
+     * the target if they can edit the post on the other end of it.
+     *
+     * Missing posts are allowed through so validation and the handler return 400/404.
+     */
+    public function canSaveTranslation(WP_REST_Request $request): bool
+    {
+        if (!$this->canUnsetTranslation($request)) {
+            return false;
+        }
+
+        $targetId = intval($request['translationId']);
+        $target = $targetId > 0 ? get_post($targetId) : null;
+
+        if (!$target) {
+            return true;
+        }
+
+        if (!current_user_can('read_post', $target->ID)) {
+            return false;
+        }
+
+        $targetLinkId = $this->post->getTranslatedPostID($target);
+
+        return !$targetLinkId || current_user_can('edit_post', $targetLinkId);
+    }
+
+    public function canUnsetTranslation(WP_REST_Request $request): bool
+    {
+        $postId = intval($request['id']);
+
+        return $this->hasPermission()
+            && ($postId < 1 || !get_post($postId) || current_user_can('edit_post', $postId));
+    }
+
     public function registerRestRoutes()
     {
         // Get available pages by language
@@ -54,9 +91,7 @@ class Endpoints extends BaseEndpoint
         register_rest_route($this->namespace, 'posts/(?P<id>[\d]+)/translation', [
             'methods' => 'POST',
             'callback' => [$this, 'saveTranslation'],
-            'permission_callback' => function () {
-                return $this->hasPermission();
-            },
+            'permission_callback' => [$this, 'canSaveTranslation'],
             'args' => [
                 'translationId' => [
                     'required'          => true,
@@ -113,9 +148,7 @@ class Endpoints extends BaseEndpoint
         register_rest_route($this->namespace, '/posts/(?P<id>[\d]+)/translation', [
             'methods'             => 'DELETE',
             'callback'            => [$this, 'unsetTranslation'],
-            'permission_callback' => function () {
-                return $this->hasPermission();
-            }
+            'permission_callback' => [$this, 'canUnsetTranslation'],
         ]);
     }
 
@@ -158,10 +191,6 @@ class Endpoints extends BaseEndpoint
 
         $originalPost = get_post(intval($request['id']));
         $targetPost = get_post(intval($request['translationId']));
-
-        if (!current_user_can('edit_post', $originalPost->ID) || !current_user_can('edit_post', $targetPost->ID)) {
-            return $this->forbidden();
-        }
 
         try {
             $originalPostLanguage = $this->post->getLanguageCodeOfPostObject($originalPost);
@@ -241,10 +270,6 @@ class Endpoints extends BaseEndpoint
 
         if (is_null($post)) {
             return new WP_Error('post_not_found', __('The post you are looking for does not exist', 'cds-wp-mods'), array( 'status' => 404 ));
-        }
-
-        if (!current_user_can('edit_post', $post->ID)) {
-            return $this->forbidden();
         }
 
         try {

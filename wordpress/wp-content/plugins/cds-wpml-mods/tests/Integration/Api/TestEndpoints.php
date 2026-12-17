@@ -33,8 +33,7 @@ test('getInstance', function() {
 test('getAvailablePages English', function() {
 	global $sitepress;
 
-	$user = wp_get_current_user();
-	$user->add_cap("edit_posts");
+	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
 
 	$sitepress = Mockery::mock('\SitePress');
 	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
@@ -60,8 +59,7 @@ test('getAvailablePages English', function() {
 test('getAvailablePages French', function() {
 	global $sitepress;
 
-	$user = wp_get_current_user();
-	$user->add_cap("edit_posts");
+	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
 
 	$sitepress = Mockery::mock('\SitePress');
 	$sitepress->shouldReceive("get_language_for_element")->andReturn('fr');
@@ -263,12 +261,13 @@ test('saveTranslation validate same language', function() {
 test('getTranslation good ID with translated post', function() {
 	global $sitepress;
 
-	$user = wp_get_current_user();
-	$user->add_cap("edit_posts");
+	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
+
+	$translationId = $this->factory()->post->create();
 
 	$sitepress = Mockery::mock('\SitePress');
 	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
-	$sitepress->shouldReceive("get_object_id")->andReturn(100);
+	$sitepress->shouldReceive("get_object_id")->andReturn($translationId);
 
 	$post = $this->factory()->post->create_and_get();
 	$postID = $post->ID;
@@ -286,15 +285,14 @@ test('getTranslation good ID with translated post', function() {
 		->toBeArray()
 		->toHaveKeys(['ID', 'post_title', 'post_type', 'language_code', 'translated_post_id', 'is_translated'])
 		->toHaveKey('ID', $post->ID)
-		->toHaveKey('translated_post_id', 100)
+		->toHaveKey('translated_post_id', $translationId)
 		->toHaveKey('is_translated', true);
 })->group('wpml');
 
 test('getTranslation good ID with NO translated post', function() {
 	global $sitepress;
 
-	$user = wp_get_current_user();
-	$user->add_cap("edit_posts");
+	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
 
 	$sitepress = Mockery::mock('\SitePress');
 	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
@@ -322,8 +320,7 @@ test('getTranslation good ID with NO translated post', function() {
 })->group('wpml');
 
 test('getTranslation error on bad ID', function() {
-	$user = wp_get_current_user();
-	$user->add_cap("edit_posts");
+	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
 
 	$post = $this->factory()->post->create_and_get();
 	$badPostID = $post->ID + 1;
@@ -342,9 +339,81 @@ test('getTranslation error on bad ID', function() {
 		->toHaveKey('code', 'post_not_found');
 });
 
+function actAsWriter(): void {
+	add_role('test_writer', 'Test Writer', [
+		'read' => true,
+		'edit_posts' => true,
+		'edit_pages' => true,
+	]);
+
+	wp_set_current_user(wp_insert_user([
+		'user_login' => 'test_writer_' . wp_generate_password(6, false),
+		'user_pass'  => wp_generate_password(),
+		'role'       => 'test_writer',
+	]));
+}
+
+test('getAvailablePages hides content the user cannot read', function() {
+	global $sitepress;
+
+	$sitepress = Mockery::mock('\SitePress');
+	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
+	$sitepress->shouldReceive("get_object_id")->andReturn(1);
+
+	$adminID = $this->factory()->user->create(['role' => 'administrator']);
+	$publicID = $this->factory()->post->create(['post_type' => 'page', 'post_status' => 'publish', 'post_author' => $adminID]);
+	$this->factory()->post->create(['post_type' => 'page', 'post_status' => 'private', 'post_author' => $adminID]);
+	$this->factory()->post->create(['post_type' => 'post', 'post_status' => 'draft', 'post_author' => $adminID]);
+
+	actAsWriter();
+
+	$pages = $this->server->dispatch(new WP_REST_Request('GET', '/cds/wpml/pages/en'))->get_data();
+	expect(array_column($pages, 'ID'))->toBe([$publicID]);
+
+	$posts = $this->server->dispatch(new WP_REST_Request('GET', '/cds/wpml/posts/en'))->get_data();
+	expect($posts)->toBeEmpty();
+});
+
+test('getTranslation forbidden for post the user cannot read', function() {
+	$adminID = $this->factory()->user->create(['role' => 'administrator']);
+	$postID = $this->factory()->post->create(['post_status' => 'private', 'post_author' => $adminID]);
+
+	actAsWriter();
+
+	$response = $this->server->dispatch(new WP_REST_Request('GET', "/cds/wpml/posts/{$postID}/translation"));
+
+	expect($response->get_status())->toBe(403);
+	expect($response->get_data())->not->toHaveKey('post_title');
+});
+
+test('listing and getTranslation do not expose a hidden linked translation', function() {
+	global $sitepress;
+
+	$adminID = $this->factory()->user->create(['role' => 'administrator']);
+	$hiddenID = $this->factory()->post->create(['post_status' => 'private', 'post_author' => $adminID]);
+	$postID = $this->factory()->post->create(['post_type' => 'page', 'post_status' => 'publish', 'post_author' => $adminID]);
+
+	$sitepress = Mockery::mock('\SitePress');
+	$sitepress->shouldReceive("get_language_for_element")->andReturn('en');
+	$sitepress->shouldReceive("get_object_id")->andReturn($hiddenID);
+
+	actAsWriter();
+
+	$pages = $this->server->dispatch(new WP_REST_Request('GET', '/cds/wpml/pages/en'))->get_data();
+	$single = $this->server->dispatch(new WP_REST_Request('GET', "/cds/wpml/posts/{$postID}/translation"))->get_data();
+
+	expect($pages)->toHaveCount(1);
+
+	foreach ([$pages[0], $single] as $body) {
+		expect($body)
+			->toHaveKey('translated_post_id', null)
+			->toHaveKey('is_translated', true)
+			->toHaveKey('has_hidden_translation', true);
+	}
+});
+
 test('unsetTranslation error on bad ID', function() {
-	$user = wp_get_current_user();
-	$user->add_cap("edit_posts");
+	wp_set_current_user($this->factory()->user->create(['role' => 'administrator']));
 
 	$post = $this->factory()->post->create_and_get();
 	$badPostID = $post->ID + 1;

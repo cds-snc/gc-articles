@@ -34,6 +34,11 @@ class Endpoints extends BaseEndpoint
         return current_user_can('edit_posts');
     }
 
+    protected function forbidden(): WP_Error
+    {
+        return new WP_Error('rest_forbidden', __('Sorry, you are not allowed to access this post', 'cds-wp-mods'), array( 'status' => 403 ));
+    }
+
     /**
      * Mirrors WPML's "This is a translation of" box: the user must be able to edit the
      * post being changed and read the target, and may only break an existing link on
@@ -234,6 +239,10 @@ class Endpoints extends BaseEndpoint
 
         if (is_null($post)) {
             return new WP_Error('post_not_found', __('The post you are looking for does not exist', 'cds-wp-mods'), array( 'status' => 404 ));
+        }
+
+        if (!current_user_can('read_post', $post->ID)) {
+            return $this->forbidden();
         }
 
         try {

@@ -34,12 +34,6 @@ class Endpoints extends BaseEndpoint
         return current_user_can('edit_posts');
     }
 
-    /**
-     * Changing a translation association is an edit of every post it touches
-     * (both posts, plus any existing counterpart that gets detached), so require
-     * the per-post `edit_post` capability rather than just `edit_posts`.
-     * Non-existent posts are left to the validators/handlers to report.
-     */
     public function canEditTranslation(WP_REST_Request $request): bool
     {
         if (!$this->hasPermission()) {

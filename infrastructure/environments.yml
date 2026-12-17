@@ -4,4 +4,4 @@ production:
   infrastructure: 5.9.2
 staging:
   apache: 1.5.3
-  wordpress: 5.9.1
+  wordpress: 5.9.2

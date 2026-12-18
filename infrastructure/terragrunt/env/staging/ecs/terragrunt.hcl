@@ -99,6 +99,8 @@ inputs = {
   scale_threshold_memory = 40
 
   # Values managed in the AWS console (Secrets Manager)
+  apache_cert                = "MANAGED_IN_CONSOLE"
+  apache_key                 = "MANAGED_IN_CONSOLE"
   c3_aws_access_key_id       = "MANAGED_IN_CONSOLE"
   c3_aws_secret_access_key   = "MANAGED_IN_CONSOLE"
   default_notify_api_key     = "MANAGED_IN_CONSOLE"

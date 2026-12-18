@@ -2,25 +2,15 @@
 Creates the Docker image used to run WordPress locally and in the AWS Elastic Container Service (ECS) Fargate cluster.
 
 ## Self-signed certificates
-In AWS, the requests between the Application Load Balancer (ALB) and the WordPress container are encrypted using a self-signed certificate.  This certificate is injected as part of the Docker image build using the `APACHE_CERT` and `APACHE_KEY` build arguments.
+In AWS, the requests between the Application Load Balancer (ALB) and the Apache sidecar container are encrypted using a self-signed certificate.  The certificate and key are stored in AWS Secrets Manager (`apache_cert_*` and `apache_key_*`) and passed to the Apache container as the `APACHE_CERT` and `APACHE_KEY` ECS task secrets.  On startup, the container's entrypoint writes them to disk for Apache to use, so they are never baked into the image.
+
+To rotate the certificate, generate a new one and update both secret values in the AWS console, then force a new ECS deployment:
 
 ```sh
-# Generate the certificate
 openssl req -x509 -nodes \
     -days 365 \
     -newkey ec \
     -pkeyopt ec_paramgen_curve:secp384r1 \
     -keyout self-signed.key \
     -out self-signed.crt
-
-# Set required variables
-export APACHE_KEY="$(cat self-signed.key)"
-export APACHE_CERT="$(cat self-signed.crt)"
-
-# Build the Docker image
-docker build \
-    --build-arg APACHE_KEY="$APACHE_KEY" \
-    --build-arg APACHE_CERT="$APACHE_CERT" \
-    -t platform-mvp/ircc:"$GITHUB_SHA" \
-    -f ./wordpress/docker/Dockerfile .
 ```

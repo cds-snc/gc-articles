@@ -8,6 +8,8 @@ use Two_Factor_Core_Alias;
 
 class TwoFactor
 {
+    public const ALLOWED_AJAX_ACTIONS = ['heartbeat', 'destroy-sessions'];
+
     public bool $twoFactorEnabled;
 
     public function __construct()
@@ -20,6 +22,8 @@ class TwoFactor
             add_action('wp_login', [$this, 'redirectIfNo2FA'], 10, 2);
             add_action('admin_init', [$this, 'enforce2FA']);
             add_action('admin_notices', [$this, 'twoFactorRequiredNotice']);
+            add_filter('authenticate', [$this, 'blockApiLoginWithout2FA'], 60);
+            add_filter('rest_pre_dispatch', [$this, 'restrictRestWithout2FA'], 10, 3);
         }
     }
 
@@ -78,23 +82,67 @@ class TwoFactor
         }
     }
 
+    public function requires2FAEnrollment(\WP_User $user): bool
+    {
+        return class_exists('Two_Factor_Core_Alias')
+            && $user->exists()
+            && !Two_Factor_Core_Alias::is_user_using_two_factor($user->ID);
+    }
+
+    public function twoFactorRequiredMessage(): string
+    {
+        return __('You must configure two-factor authentication before you can access GC Articles.', 'cds-snc');
+    }
+
+    public function blockApiLoginWithout2FA($user)
+    {
+        if (
+            $user instanceof \WP_User
+            && class_exists('Two_Factor_Core_Alias')
+            && Two_Factor_Core_Alias::is_api_request()
+            && $this->requires2FAEnrollment($user)
+        ) {
+            return new \WP_Error('two_factor_required', $this->twoFactorRequiredMessage(), ['status' => 403]);
+        }
+
+        return $user;
+    }
+
+    public function restrictRestWithout2FA($result, $server, $request)
+    {
+        if ($result !== null) {
+            return $result;
+        }
+
+        if (!$this->requires2FAEnrollment(wp_get_current_user())) {
+            return $result;
+        }
+
+        $twoFactorPrefix = '/' . Two_Factor_Core_Alias::REST_NAMESPACE . '/';
+        if (str_starts_with($request->get_route(), $twoFactorPrefix)) {
+            return $result;
+        }
+
+        return new \WP_Error('two_factor_required', $this->twoFactorRequiredMessage(), ['status' => 403]);
+    }
+
     public function enforce2FA(): void
     {
-        if (wp_doing_ajax() || wp_doing_cron()) {
+        if (wp_doing_cron()) {
             return;
         }
 
-        if (!class_exists('Two_Factor_Core_Alias')) {
+        if (!$this->requires2FAEnrollment(wp_get_current_user())) {
             return;
         }
 
-        $user = wp_get_current_user();
-        if (!$user->exists()) {
-            return;
-        }
+        if (wp_doing_ajax()) {
+            $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+            if (in_array($action, self::ALLOWED_AJAX_ACTIONS, true)) {
+                return;
+            }
 
-        if (Two_Factor_Core_Alias::is_user_using_two_factor($user)) {
-            return;
+            wp_send_json_error(['message' => $this->twoFactorRequiredMessage()], 403);
         }
 
         // Allow profile.php, user is directed to configure 2FA.

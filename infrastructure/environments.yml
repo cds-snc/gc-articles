@@ -1,5 +1,5 @@
 production:
-  apache: 1.5.3
+  apache: 1.6.0
   wordpress: 5.9.2
   infrastructure: 5.9.2
 staging:

@@ -93,7 +93,7 @@ services:
     depends_on:
       - db
       - wordpress
-    image: wordpress:cli-php8.4@sha256:71a682b2bdc25225f66f86a0ded59f96e1ea155255a5eb2198ca9d6ef1bedefd
+    image: wordpress:cli-php8.4@sha256:a11f617ab0b0737688337062e264b78718bb1a8138945d66f207c0be158ffc30
     profiles:
       - tools
     env_file: .env

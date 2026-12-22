@@ -1,0 +1,32 @@
+name: Resolve Staging WordPress image
+description: >
+  Outputs the newest sha- image in the Staging registry that was built from a commit on main.
+  Requires a full history checkout and Staging AWS credentials.
+
+outputs:
+  tag:
+    description: WordPress image tag to deploy
+    value: ${{ steps.resolve.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve WordPress image tag
+      id: resolve
+      shell: bash
+      run: |
+        available_tags="$(aws ecr describe-images \
+          --repository-name platform/wordpress \
+          --filter tagStatus=TAGGED \
+          --query 'imageDetails[].imageTags[]' \
+          --output text | tr '\t' '\n')"
+
+        for sha in $(git rev-list --first-parent HEAD); do
+          if grep -qx "sha-${sha}" <<< "${available_tags}"; then
+            echo "tag=sha-${sha}" | tee -a "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+        done
+
+        echo "::error::No sha- WordPress image found in ECR for any commit on this branch"
+        exit 1

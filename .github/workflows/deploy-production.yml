@@ -1,0 +1,266 @@
+name: "Deploy PRODUCTION"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to deploy, e.g. v5.10.0"
+        required: true
+        type: string
+      infrastructure_version:
+        description: "App rollback only: release to take the infrastructure from (usually the one now in Production)"
+        required: false
+        type: string
+
+# A run waiting for approval holds this group, so nothing else applies between its plan and apply
+concurrency:
+  group: terraform-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ca-central-1
+  TF_INPUT: false
+  TF_VAR_client_vpn_access_group_id: ${{ secrets.PRODUCTION_CLIENT_VPN_ACCESS_GROUP_ID }}
+  TF_VAR_client_vpn_saml_metadata: ${{ secrets.PRODUCTION_CLIENT_VPN_SAML_METADATA }}
+  TF_VAR_cloudfront_waf_geo_match_secret: ${{ secrets.PRODUCTION_CLOUDFRONT_WAF_GEO_MATCH_SECRET }}
+  TF_VAR_cloudfront_waf_rate_secret: ${{ secrets.PRODUCTION_CLOUDFRONT_WAF_RATE_SECRET }}
+  TF_VAR_security_txt_content: ${{ vars.SECURITY_TXT_ALPHA_CANADA_CA }}
+  TF_VAR_sentinel_customer_id: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
+  TF_VAR_sentinel_shared_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}
+  TF_VAR_slack_webhook_url: ${{ secrets.PRODUCTION_SLACK_WEBHOOK_URL }}
+  # In dependency order
+  STACKS: network hosted-zone ecr storage database load-balancer ecs alarms
+
+permissions: {}
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    outputs:
+      wordpress_tag: ${{ steps.versions.outputs.wordpress_tag }}
+      infrastructure_tag: ${{ steps.versions.outputs.infrastructure_tag }}
+      infrastructure_sha: ${{ steps.versions.outputs.infrastructure_sha }}
+
+    steps:
+      - name: Audit DNS requests
+        uses: cds-snc/dns-proxy-action@db1dcfd7d049041985df926671cae9d356738008 # v1.2.2
+        env:
+          DNS_PROXY_FORWARDTOSENTINEL: "true"
+          DNS_PROXY_LOGANALYTICSWORKSPACEID: "${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}"
+          DNS_PROXY_LOGANALYTICSSHAREDKEY: "${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}"
+          DNS_PROXY_SAFELIST: "${{ vars.DNS_PROXY_SAFELIST }}"
+          DNS_PROXY_WILDCARDGREEDY: "true"
+
+      # Without required reviewers the approve job would pass straight through
+      - name: Require reviewers on the Production environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewer_rules="$(gh api "repos/${GITHUB_REPOSITORY}/environments/Production" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')"
+          if [ "${reviewer_rules}" = "0" ]; then
+            echo "::error::Add required reviewers to the Production environment before deploying"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve versions
+        id: versions
+        env:
+          VERSION: ${{ inputs.version }}
+          INFRASTRUCTURE_VERSION: ${{ inputs.infrastructure_version }}
+        run: |
+          wordpress_tag="v${VERSION#v}"
+          infrastructure_tag="${INFRASTRUCTURE_VERSION:-$VERSION}"
+          infrastructure_tag="v${infrastructure_tag#v}"
+
+          for tag in "${wordpress_tag}" "${infrastructure_tag}"; do
+            if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Versions must look like v1.2.3"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "refs/tags/${tag}" origin/main; then
+              echo "::error::${tag} is not a release tag on main"
+              exit 1
+            fi
+          done
+
+          infrastructure_sha="$(git rev-parse "refs/tags/${infrastructure_tag}^{commit}")"
+
+          # Older releases ignore the image tag and would deploy a stale one from environments.yml
+          if ! git grep -q WORDPRESS_IMAGE_TAG "${infrastructure_sha}" -- infrastructure/terragrunt/env/prod/ecs/terragrunt.hcl; then
+            echo "::error::Infrastructure ${infrastructure_tag} is too old for this workflow. Set infrastructure_version to a newer release."
+            exit 1
+          fi
+
+          {
+            echo "wordpress_tag=${wordpress_tag}"
+            echo "infrastructure_tag=${infrastructure_tag}"
+            echo "infrastructure_sha=${infrastructure_sha}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Deploying WordPress ${wordpress_tag} with infrastructure ${infrastructure_tag}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::472286471787:role/gc-articles-plan
+          role-session-name: ECRCheck
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check the WordPress image has been built
+        env:
+          WORDPRESS_TAG: ${{ steps.versions.outputs.wordpress_tag }}
+        run: |
+          if ! aws ecr describe-images --repository-name platform/wordpress --image-ids imageTag="${WORDPRESS_TAG}" > /dev/null; then
+            echo "::error::Could not find image ${WORDPRESS_TAG}. Has 'Build and push Production container' finished?"
+            exit 1
+          fi
+
+  plan:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      WORDPRESS_IMAGE_TAG: ${{ needs.validate.outputs.wordpress_tag }}
+
+    steps:
+      - name: Audit DNS requests
+        uses: cds-snc/dns-proxy-action@db1dcfd7d049041985df926671cae9d356738008 # v1.2.2
+        env:
+          DNS_PROXY_FORWARDTOSENTINEL: "true"
+          DNS_PROXY_LOGANALYTICSWORKSPACEID: "${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}"
+          DNS_PROXY_LOGANALYTICSSHAREDKEY: "${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}"
+          DNS_PROXY_SAFELIST: "${{ vars.DNS_PROXY_SAFELIST }}"
+          DNS_PROXY_WILDCARDGREEDY: "true"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.infrastructure_sha }}
+          persist-credentials: false
+
+      - name: Setup Terraform tools
+        uses: cds-snc/terraform-tools-setup@36df0d7572a15921998170395475093c183d720a # v1.3.0
+        env:
+          CONFTEST_VERSION: NONE
+          TERRAFORM_VERSION: 1.17.3
+          TERRAFORM_CHECKSUM: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+          TERRAGRUNT_VERSION: 1.0.4
+          TERRAGRUNT_CHECKSUM: 387509aa15d3f38a93d0888ace2bd67c3e5eea841e1f4d585ea2174d566f35e9
+          TF_SUMMARIZE_VERSION: NONE
+          TRUFFLEHOG_VERSION: NONE
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::472286471787:role/gc-articles-plan
+          role-session-name: TFPlan
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terragrunt plan
+        shell: bash
+        working-directory: infrastructure/terragrunt/env/prod
+        run: |
+          for stack in ${STACKS}; do
+            echo "::group::${stack}"
+            (cd "${stack}" && terragrunt run -non-interactive -- plan -no-color) 2>&1 | tee "${RUNNER_TEMP}/${stack}.log"
+            echo "::endgroup::"
+            result="$(grep -oE '(Plan: .*|No changes\..*)' "${RUNNER_TEMP}/${stack}.log" || echo "see the plan job log")"
+            echo "- **${stack}**: ${result}" >> "${GITHUB_STEP_SUMMARY}"
+          done
+
+  # The environment is on its own job: on the apply job it would change the OIDC subject AWS trusts
+  approve:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: Production
+    permissions: {}
+    steps:
+      - run: echo "Approved"
+
+  apply:
+    needs: [validate, approve]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      WORDPRESS_IMAGE_TAG: ${{ needs.validate.outputs.wordpress_tag }}
+
+    steps:
+      - name: Audit DNS requests
+        uses: cds-snc/dns-proxy-action@db1dcfd7d049041985df926671cae9d356738008 # v1.2.2
+        env:
+          DNS_PROXY_FORWARDTOSENTINEL: "true"
+          DNS_PROXY_LOGANALYTICSWORKSPACEID: "${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}"
+          DNS_PROXY_LOGANALYTICSSHAREDKEY: "${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}"
+          DNS_PROXY_SAFELIST: "${{ vars.DNS_PROXY_SAFELIST }}"
+          DNS_PROXY_WILDCARDGREEDY: "true"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.infrastructure_sha }}
+          persist-credentials: false
+
+      - name: Setup Terraform tools
+        uses: cds-snc/terraform-tools-setup@36df0d7572a15921998170395475093c183d720a # v1.3.0
+        env:
+          CONFTEST_VERSION: NONE
+          TERRAFORM_VERSION: 1.17.3
+          TERRAFORM_CHECKSUM: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+          TERRAGRUNT_VERSION: 1.0.4
+          TERRAGRUNT_CHECKSUM: 387509aa15d3f38a93d0888ace2bd67c3e5eea841e1f4d585ea2174d566f35e9
+          TF_SUMMARIZE_VERSION: NONE
+          TRUFFLEHOG_VERSION: NONE
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::472286471787:role/gc-articles-apply
+          role-session-name: TFApply
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terragrunt apply
+        working-directory: infrastructure/terragrunt/env/prod
+        run: |
+          for stack in ${STACKS}; do
+            echo "::group::${stack}"
+            (cd "${stack}" && terragrunt run -non-interactive -- apply -auto-approve)
+            echo "::endgroup::"
+          done
+
+      - name: Post to slack
+        if: success()
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_WEBSITE_INFINITE }}
+          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.validate.outputs.wordpress_tag }}
+        run: |
+          json="{\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\":lapage: New GC Articles <${RELEASE_URL}|release has been deployed>!\"}}]}"
+          curl -X POST -H 'Content-type: application/json' --data "${json}" "${SLACK_WEBHOOK}"
+
+      - name: Get Apache version
+        id: apache
+        if: always()
+        run: echo "version=v$(yq '.production.apache' < infrastructure/environments.yml)" >> "${GITHUB_OUTPUT}"
+
+      - name: Report deployment to Sentinel
+        if: always()
+        uses: cds-snc/sentinel-forward-data-action@e358bf24b818e68a22c9736715a3b544851aaba8
+        with:
+          input_data: '{"product": "articles", "sha": "${{ needs.validate.outputs.infrastructure_sha }}", "version": "Apache ${{ steps.apache.outputs.version }}, Wordpress ${{ needs.validate.outputs.wordpress_tag }}, Infrastructure ${{ needs.validate.outputs.infrastructure_tag }}", "repository": "${{ github.repository }}", "environment": "production", "status": "${{ job.status }}"}'
+          log_type: CDS_Product_Deployment_Data
+          log_analytics_workspace_id: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
+          log_analytics_workspace_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}

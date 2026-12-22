@@ -1,14 +1,14 @@
-name: "Terragrunt apply STAGING"
-
-concurrency:
-  group: terraform-staging
-  cancel-in-progress: false
+name: "Deploy STAGING"
 
 on:
   push:
     branches:
       - main
     paths:
+      - ".dockerignore"
+      - ".github/workflows/build_push_container.yml"
+      - "wordpress/**"
+      - "infrastructure/environments.yml"
       - "infrastructure/terragrunt/aws/**"
       - "infrastructure/terragrunt/env/staging/**"
       - "infrastructure/terragrunt/env/common/**"
@@ -27,17 +27,25 @@ env:
   TF_VAR_sentinel_shared_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}
   TF_VAR_slack_webhook_url: ${{ secrets.STAGING_SLACK_WEBHOOK_URL }}
 
-permissions:
-  id-token: write
-  contents: read
+permissions: {}
 
 jobs:
-  terragrunt-apply-staging:
+  changes:
     runs-on: ubuntu-latest
-
-    if: |
-      github.ref == 'refs/heads/main' &&
-      github.event_name == 'push'
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+      manifest: ${{ steps.filter.outputs.manifest }}
+      common: ${{ steps.filter.outputs.common }}
+      alarms: ${{ steps.filter.outputs.alarms }}
+      database: ${{ steps.filter.outputs.database }}
+      ecr: ${{ steps.filter.outputs.ecr }}
+      ecs: ${{ steps.filter.outputs.ecs }}
+      hosted-zone: ${{ steps.filter.outputs.hosted-zone }}
+      load-balancer: ${{ steps.filter.outputs.load-balancer }}
+      network: ${{ steps.filter.outputs.network }}
+      storage: ${{ steps.filter.outputs.storage }}
 
     steps:
       - name: Audit DNS requests
@@ -54,21 +62,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Terraform tools
-        uses: cds-snc/terraform-tools-setup@36df0d7572a15921998170395475093c183d720a # v1.3.0
-        env:
-          CONFTEST_VERSION: NONE
-          TERRAFORM_VERSION: 1.17.3
-          TERRAFORM_CHECKSUM: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
-          TERRAGRUNT_VERSION: 1.0.4
-          TERRAGRUNT_CHECKSUM: 387509aa15d3f38a93d0888ace2bd67c3e5eea841e1f4d585ea2174d566f35e9
-          TF_SUMMARIZE_VERSION: NONE
-          TRUFFLEHOG_VERSION: NONE
-
       - uses: cds-snc/paths-filter@b316143212d841aed668b7b29240c719d603a9b9 # v2.10.4
         id: filter
         with:
           filters: |
+            image:
+              - '.dockerignore'
+              - '.github/workflows/build_push_container.yml'
+              - 'wordpress/**'
+            manifest:
+              - 'infrastructure/environments.yml'
             common:
               - '.github/workflows/terragrunt-apply-staging.yml'
               - 'infrastructure/terragrunt/env/common/**'
@@ -99,6 +102,78 @@ jobs:
               - 'infrastructure/terragrunt/aws/storage/**'
               - 'infrastructure/terragrunt/env/staging/storage/**'
 
+  build:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/build_push_container.yml
+    secrets:
+      LOG_ANALYTICS_WORKSPACE_ID: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
+      LOG_ANALYTICS_WORKSPACE_KEY: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}
+      COMPOSER_GITHUB_TOKEN: ${{ secrets.COMPOSER_GITHUB_TOKEN }}
+      WPML_USER_ID: ${{ secrets.WPML_USER_ID }}
+      WPML_KEY: ${{ secrets.WPML_KEY }}
+
+  sbom:
+    needs: build
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/docker-staging-sbom.yml
+    secrets:
+      LOG_ANALYTICS_WORKSPACE_ID: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
+      LOG_ANALYTICS_WORKSPACE_KEY: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}
+      COMPOSER_GITHUB_TOKEN: ${{ secrets.COMPOSER_GITHUB_TOKEN }}
+      WPML_USER_ID: ${{ secrets.WPML_USER_ID }}
+      WPML_KEY: ${{ secrets.WPML_KEY }}
+
+  terragrunt-apply-staging:
+    needs: [changes, build]
+    if: |
+      !cancelled() &&
+      needs.changes.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    # Queue every deploy: a replaced pending run would drop its stack changes
+    concurrency:
+      group: terraform-staging
+      cancel-in-progress: false
+      queue: max
+
+    steps:
+      - name: Audit DNS requests
+        uses: cds-snc/dns-proxy-action@db1dcfd7d049041985df926671cae9d356738008 # v1.2.2
+        env:
+          DNS_PROXY_FORWARDTOSENTINEL: "true"
+          DNS_PROXY_LOGANALYTICSWORKSPACEID: "${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}"
+          DNS_PROXY_LOGANALYTICSSHAREDKEY: "${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}"
+          DNS_PROXY_SAFELIST: "${{ vars.DNS_PROXY_SAFELIST }}"
+          DNS_PROXY_WILDCARDGREEDY: "true"
+
+      # Latest main rather than the triggering commit, so a queued run can't apply older code
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Terraform tools
+        uses: cds-snc/terraform-tools-setup@36df0d7572a15921998170395475093c183d720a # v1.3.0
+        env:
+          CONFTEST_VERSION: NONE
+          TERRAFORM_VERSION: 1.17.3
+          TERRAFORM_CHECKSUM: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+          TERRAGRUNT_VERSION: 1.0.4
+          TERRAGRUNT_CHECKSUM: 387509aa15d3f38a93d0888ace2bd67c3e5eea841e1f4d585ea2174d566f35e9
+          TF_SUMMARIZE_VERSION: NONE
+          TRUFFLEHOG_VERSION: NONE
+
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
@@ -108,45 +183,52 @@ jobs:
 
       # No dependencies
       - name: Terragrunt apply network
-        if: ${{ steps.filter.outputs.network == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.network == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/network
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       - name: Terragrunt apply hosted-zone
-        if: ${{ steps.filter.outputs.hosted-zone == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.hosted-zone == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/hosted-zone
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       - name: Terragrunt apply ecr
-        if: ${{ steps.filter.outputs.ecr == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.ecr == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/ecr
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       - name: Terragrunt apply storage
-        if: ${{ steps.filter.outputs.storage == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.storage == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/storage
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       # Network dependency
       - name: Terragrunt apply database
-        if: ${{ steps.filter.outputs.database == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.database == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/database
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       - name: Terragrunt apply load-balancer
-        if: ${{ steps.filter.outputs.load-balancer == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.load-balancer == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/load-balancer
         run: terragrunt run -non-interactive -- apply -auto-approve
 
+      - name: Resolve WordPress image
+        if: ${{ needs.changes.outputs.image == 'true' || needs.changes.outputs.manifest == 'true' || needs.changes.outputs.ecs == 'true' || needs.changes.outputs.common == 'true' }}
+        uses: ./.github/actions/resolve-staging-image
+        id: image
+
       # Load-balancer & database dependency
       - name: Terragrunt apply ecs
-        if: ${{ steps.filter.outputs.ecs == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.image == 'true' || needs.changes.outputs.manifest == 'true' || needs.changes.outputs.ecs == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/ecs
+        env:
+          WORDPRESS_IMAGE_TAG: ${{ steps.image.outputs.tag }}
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       # Depends on everything
       - name: Terragrunt apply alarms
-        if: ${{ steps.filter.outputs.alarms == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ needs.changes.outputs.alarms == 'true' || needs.changes.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/alarms
         run: terragrunt run -non-interactive -- apply -auto-approve
 
@@ -154,7 +236,7 @@ jobs:
         if: always()
         uses: cds-snc/sentinel-forward-data-action@e358bf24b818e68a22c9736715a3b544851aaba8
         with:
-          input_data: '{"product": "articles", "sha": "${{ github.sha }}", "version": "Infrastructure ${{ github.sha }}", "repository": "${{ github.repository }}", "environment": "staging", "status": "${{ job.status }}"}'
+          input_data: '{"product": "articles", "sha": "${{ github.sha }}", "version": "Infrastructure ${{ github.sha }}, Wordpress ${{ steps.image.outputs.tag }}", "repository": "${{ github.repository }}", "environment": "staging", "status": "${{ job.status }}"}'
           log_type: CDS_Product_Deployment_Data
           log_analytics_workspace_id: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
           log_analytics_workspace_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}

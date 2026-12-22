@@ -18,5 +18,7 @@ Production or the Staging version.
 - Merge PR (New container is pushed to ECR with tag from VERSION file)
 ### 2. Deploy container(s)
 - Bump version(s) in `infrastructure/environments.yml`
-- Create Release PR
-- Merge PR (New container is deployed to the environment(s))
+- Create and merge a PR with that change
+  - A `staging` bump is deployed to Staging on merge
+  - A `production` bump is deployed once it is part of a release: merge the Release PR, then run the
+    `Deploy PRODUCTION` workflow with that version

@@ -285,61 +285,54 @@ phpcs ./wordpress/wp-content/plugins/cds-base/classes/Modules/Cleanup/Articles.p
 
 ## Deployments
 
-**NOTE** You will need to have [GitHub CLI](https://cli.github.com) installed to complete the following steps
+Releases are managed by [Release Please](https://github.com/googleapis/release-please). The app and its infrastructure share one version number.
 
-### 1) Bump the version number
+### Pull request titles
 
-```sh
-npm run update-version
-```
+Squash merge pull requests and give them a [Conventional Commits](https://www.conventionalcommits.org/) title. Release Please uses these titles to choose the next version and write the changelog:
 
-This script will automatically update the [VERSION, theme and plugin files](https://github.com/cds-snc/gc-articles/pull/1902) and create a PR titled `Version Bump [version number]`
+| Title | Effect on the next release |
+|---|---|
+| `feat: ...` | Minor version bump |
+| `fix: ...` | Patch version bump |
+| `feat!: ...` | Major version bump |
+| `chore:`, `docs:`, `refactor:`, ... | Patch version bump |
+| `ci:`, `test:`, `build:`, `revert:` | Do not create a release on their own |
+| Anything else | Left out of the changelog and version |
 
-### 2) Visit Github and review/merge the Version bump PR that was created.
+To release a revert, title it `fix:`.
 
-### 3) Create and tag a release
+### Staging
 
-```sh
-npm run tag-release
-```
+Merging to `main` deploys to Staging with the `Deploy STAGING` workflow. No release is needed. It builds a new container if anything in `wordpress/` changed and applies any infrastructure changes.
 
-This step will prompt for release notes and will automatically update the [environments.yml manifest file](https://github.com/cds-snc/gc-articles/blob/3fe5a1fe81a53d32c91fd86148092c27c86981a6/infrastructure/environments.yml)
-and create a PR titled `Release [version number]`.
+If a run fails, use **Re-run failed jobs**. Re-running all jobs tries to push an image tag that already exists and fails.
 
-It will also create a tag and release on Github, and build and push Staging and Production containers tagged 
-with the version number to the container repositories for each environment.
+### Production
 
-**IMPORTANT**: The tagged (i.e. v1.x.x) container needs to finish building before the Release PR is merged.  
-You can check via the Github actions tab.
+Deploy to Staging and check your changes there first. Then:
 
-### 4) Visit Github and merge the Release PR that was created.
+1. Merge the Release Please pull request, titled `chore: GC Articles release vX.Y.Z`. This creates the tag and GitHub release, and builds the Production container.
+2. Wait for the `Build and push Production container` workflow to finish.
+3. In the Actions tab, run the `Deploy PRODUCTION` workflow from `main` with the release version, or use the [GitHub CLI](https://cli.github.com):
 
-This will cause the tagged release to be deployed to `Staging`.
+    ```sh
+    gh workflow run deploy-production.yml -f version=vX.Y.Z
+    ```
 
-### 5) Production deployment
+4. Check the plan summary on the workflow run, then approve the deployment to the `Production` environment.
 
-You should always release to Staging first. The "tag-release" step above will build/tag/push both Staging and Production containers, so the Production deploy
-is a simple config change.
+The `Production` environment must have required reviewers, or the workflow refuses to run. A run that is waiting for approval blocks other Production deployments, so cancel any that you don't intend to approve.
 
-When you're ready to deploy to Production, run the following command:
+### Rolling back
 
-```sh
-npm run deploy-production
-```
+To roll back the app only, run `Deploy PRODUCTION` with:
 
-This will first prompt you for the version you would like to deploy, and it will create a PR titled `Production release: [version number]` which simply
-updates the deployed versions manifest.
+- `version`: the earlier release you want to run
+- `infrastructure_version`: the release currently in Production
 
-:warning: Merging this PR will trigger a `Production` release.
+To roll back the infrastructure too, set only `version`. Check the plan carefully, as rolling back infrastructure can delete resources. Infrastructure can't be rolled back to releases made before this process was introduced.
 
-### Production infrastructure deployment
+### Apache container
 
-When infrastructure changes are merged to `main`, they are automatically deployed to Staging.  To release these changes to Production, run the following:
-
-```
-npm run deploy-infrastructure
-```
-
-As with the other release commands, this will ask for a version number.  This will create a new git `infrastructure/vX.Y.Z` tag with `X.Y.Z` replaced by the version number.  Additionally a new PR will be created.  
-
-Once this release PR is merged, the infrastructure changes will be applied to Production.
+The Apache sidecar is versioned separately. See [its deployment steps](wordpress/docker/apache/README.md).

@@ -2,4 +2,5 @@ production:
   apache: 1.6.0
 staging:
   apache: 1.6.0
+  # Only used for local terragrunt runs; CI deploys the latest image built from main
   wordpress: 5.9.3

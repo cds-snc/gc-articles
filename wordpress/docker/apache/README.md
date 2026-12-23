@@ -17,5 +17,4 @@ In order to deploy the new container, you will need to create a separate PR upda
 - Bump version(s) in `infrastructure/environments.yml`
 - Create and merge a PR with that change
   - A `staging` bump is deployed to Staging on merge
-  - A `production` bump is deployed once it is part of a release: merge the Release PR, then run the
-    `Deploy PRODUCTION` workflow with that version
+  - A `production` bump is deployed with the next release, when the Release PR is merged

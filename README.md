@@ -310,28 +310,26 @@ If a run fails, use **Re-run failed jobs**. Re-running all jobs tries to push an
 
 ### Production
 
-Deploy to Staging and check your changes there first. Then:
+Merging the Release Please pull request, titled `chore: GC Articles release vX.Y.Z`, deploys to Production. There is no separate approval step, so before merging:
 
-1. Merge the Release Please pull request, titled `chore: GC Articles release vX.Y.Z`. This creates the tag and GitHub release, and builds the Production container.
-2. Wait for the `Build and push Production container` workflow to finish.
-3. In the Actions tab, run the `Deploy PRODUCTION` workflow from `main` with the release version, or use the [GitHub CLI](https://cli.github.com):
+1. Check your changes on Staging.
+2. Review the `Terragrunt plan PRODUCTION` comments on the pull request.
 
-    ```sh
-    gh workflow run deploy-production.yml -f version=vX.Y.Z
-    ```
+The merge creates the tag and GitHub release, and builds the Production container. The `Deploy PRODUCTION` workflow waits for the container, then applies the infrastructure and deploys the app.
 
-4. Check the plan summary on the workflow run, then approve the deployment to the `Production` environment.
-
-The `Production` environment must have required reviewers, or the workflow refuses to run. A run that is waiting for approval blocks other Production deployments, so cancel any that you don't intend to approve.
+If a run fails, fix the cause and use **Re-run failed jobs**. If the container build failed, re-run it first.
 
 ### Rolling back
 
-To roll back the app only, run `Deploy PRODUCTION` with:
+To roll back the app, run `Deploy PRODUCTION` manually from `main` with the earlier release, in the Actions tab or with the [GitHub CLI](https://cli.github.com):
 
-- `version`: the earlier release you want to run
-- `infrastructure_version`: the release currently in Production
+```sh
+gh workflow run deploy-production.yml -f version=vX.Y.Z
+```
 
-To roll back the infrastructure too, set only `version`. Check the plan carefully, as rolling back infrastructure can delete resources. Infrastructure can't be rolled back to releases made before this process was introduced.
+This keeps the current infrastructure. The next release deploys the latest app again.
+
+To roll back an infrastructure change, revert it in a `fix:` pull request and release it.
 
 ### Apache container
 

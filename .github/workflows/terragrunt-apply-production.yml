@@ -1,4 +1,4 @@
-name: "Deploy PRODUCTION"
+name: "Terragrunt apply PRODUCTION"
 
 on:
   push:

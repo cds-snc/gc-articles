@@ -1,18 +1,13 @@
 name: Build and push container
 
 on:
-  workflow_call:
-    secrets:
-      LOG_ANALYTICS_WORKSPACE_ID:
-        required: true
-      LOG_ANALYTICS_WORKSPACE_KEY:
-        required: true
-      COMPOSER_GITHUB_TOKEN:
-        required: true
-      WPML_USER_ID:
-        required: true
-      WPML_KEY:
-        required: true
+  push:
+    branches:
+      - main
+    paths:
+      - ".dockerignore"
+      - ".github/workflows/build_push_container.yml"
+      - "wordpress/**"
   release:
     types:
       - created
@@ -87,7 +82,6 @@ jobs:
           -f ./wordpress/docker/Dockerfile .
 
   docker-sbom:
-    if: github.event_name == 'release'
     needs: build-push-container
     permissions:
       contents: write

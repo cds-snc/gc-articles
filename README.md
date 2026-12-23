@@ -304,9 +304,9 @@ To release a revert, title it `fix:`.
 
 ### Staging
 
-Merging to `main` deploys to Staging with the `Deploy STAGING` workflow. No release is needed. It builds a new container if anything in `wordpress/` changed and applies any infrastructure changes.
+Merging to `main` deploys to Staging. No release is needed. If anything in `wordpress/` changed, `Build and push container` builds a new image, and `Terragrunt apply STAGING` waits for it before deploying. That workflow also applies any infrastructure changes.
 
-If a run fails, use **Re-run failed jobs**. Re-running all jobs tries to push an image tag that already exists and fails.
+If a run fails, fix the cause and use **Re-run failed jobs**. If the container build failed, re-run it before re-running `Terragrunt apply STAGING`.
 
 ### Production
 
@@ -315,16 +315,16 @@ Merging the Release Please pull request, titled `chore: GC Articles release vX.Y
 1. Check your changes on Staging.
 2. Review the `Terragrunt plan PRODUCTION` comments on the pull request.
 
-The merge creates the tag and GitHub release, and builds the Production container. The `Deploy PRODUCTION` workflow waits for the container, then applies the infrastructure and deploys the app.
+The merge creates the tag and GitHub release, and builds the Production container. The `Terragrunt apply PRODUCTION` workflow waits for the container, then applies the infrastructure and deploys the app.
 
 If a run fails, fix the cause and use **Re-run failed jobs**. If the container build failed, re-run it first.
 
 ### Rolling back
 
-To roll back the app, run `Deploy PRODUCTION` manually from `main` with the earlier release, in the Actions tab or with the [GitHub CLI](https://cli.github.com):
+To roll back the app, run `Terragrunt apply PRODUCTION` manually from `main` with the earlier release, in the Actions tab or with the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh workflow run deploy-production.yml -f version=vX.Y.Z
+gh workflow run terragrunt-apply-production.yml -f version=vX.Y.Z
 ```
 
 This keeps the current infrastructure. The next release deploys the latest app again.

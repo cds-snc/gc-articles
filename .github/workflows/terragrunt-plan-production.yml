@@ -67,6 +67,7 @@ jobs:
       contents: read
       pull-requests: write
     env:
+      TARGET_VERSION: ${{ github.event.pull_request.head.sha }}
       WORDPRESS_IMAGE_TAG: ${{ needs.get-version.outputs.version }}
 
     steps:

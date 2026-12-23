@@ -133,6 +133,7 @@ jobs:
       id-token: write
       contents: read
     env:
+      TARGET_VERSION: ${{ needs.validate.outputs.infrastructure_tag }}
       WORDPRESS_IMAGE_TAG: ${{ needs.validate.outputs.wordpress_tag }}
 
     steps:

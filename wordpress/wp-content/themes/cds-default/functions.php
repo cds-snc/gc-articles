@@ -18,7 +18,7 @@ require_once __DIR__ . '/settings.php';
 
 // phpcs:disable
 if (!defined('_S_VERSION')) {
-    // The version number is updated automatically by Release Please.
+    // Replace the version number of the theme on each release.
     define('_S_VERSION', '5.9.3'); // x-release-please-version
 }
 

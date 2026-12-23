@@ -74,7 +74,6 @@ inputs = {
 
   wordpress_repository_arn = dependency.ecr.outputs.wordpress_repository_arn
   wordpress_image          = dependency.ecr.outputs.wordpress_repository_url
-  # CI sets WORDPRESS_IMAGE_TAG to the latest image built from main
   wordpress_image_tag      = get_env("WORDPRESS_IMAGE_TAG", "v${local.environments.staging.wordpress}")
 
   apache_repository_arn = dependency.ecr.outputs.apache_repository_arn

@@ -3,7 +3,6 @@ name: "Terragrunt plan STAGING"
 concurrency:
   group: terraform-staging
   cancel-in-progress: false
-  # A plan must not replace a deploy that is waiting in this group
   queue: max
 
 on:

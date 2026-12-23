@@ -139,7 +139,6 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    # Queue every deploy: a replaced pending run would drop its stack changes
     concurrency:
       group: terraform-staging
       cancel-in-progress: false
@@ -155,7 +154,6 @@ jobs:
           DNS_PROXY_SAFELIST: "${{ vars.DNS_PROXY_SAFELIST }}"
           DNS_PROXY_WILDCARDGREEDY: "true"
 
-      # Latest main rather than the triggering commit, so a queued run can't apply older code
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

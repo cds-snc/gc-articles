@@ -74,7 +74,6 @@ inputs = {
 
   wordpress_repository_arn = dependency.ecr.outputs.wordpress_repository_arn
   wordpress_image          = dependency.ecr.outputs.wordpress_repository_url
-  # Set by the Deploy PRODUCTION workflow to the release being deployed
   wordpress_image_tag      = get_env("WORDPRESS_IMAGE_TAG")
 
   apache_repository_arn = dependency.ecr.outputs.apache_repository_arn

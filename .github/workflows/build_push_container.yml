@@ -1,7 +1,6 @@
 name: Build and push container
 
 on:
-  # Called by the Deploy STAGING workflow on merge to main
   workflow_call:
     secrets:
       LOG_ANALYTICS_WORKSPACE_ID:
@@ -88,7 +87,6 @@ jobs:
           -f ./wordpress/docker/Dockerfile .
 
   docker-sbom:
-    # On merge to main the caller runs this separately so it doesn't block the Staging deploy
     if: github.event_name == 'release'
     needs: build-push-container
     permissions:

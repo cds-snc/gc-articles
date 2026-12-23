@@ -12,7 +12,6 @@ on:
         required: false
         type: string
 
-# A run waiting for approval holds this group, so nothing else applies between its plan and apply
 concurrency:
   group: terraform-production
   cancel-in-progress: false
@@ -28,7 +27,6 @@ env:
   TF_VAR_sentinel_customer_id: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
   TF_VAR_sentinel_shared_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}
   TF_VAR_slack_webhook_url: ${{ secrets.PRODUCTION_SLACK_WEBHOOK_URL }}
-  # In dependency order
   STACKS: network hosted-zone ecr storage database load-balancer ecs alarms
 
 permissions: {}
@@ -56,7 +54,6 @@ jobs:
           DNS_PROXY_SAFELIST: "${{ vars.DNS_PROXY_SAFELIST }}"
           DNS_PROXY_WILDCARDGREEDY: "true"
 
-      # Without required reviewers the approve job would pass straight through
       - name: Require reviewers on the Production environment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,7 +94,6 @@ jobs:
 
           infrastructure_sha="$(git rev-parse "refs/tags/${infrastructure_tag}^{commit}")"
 
-          # Older releases ignore the image tag and would deploy a stale one from environments.yml
           if ! git grep -q WORDPRESS_IMAGE_TAG "${infrastructure_sha}" -- infrastructure/terragrunt/env/prod/ecs/terragrunt.hcl; then
             echo "::error::Infrastructure ${infrastructure_tag} is too old for this workflow. Set infrastructure_version to a newer release."
             exit 1
@@ -181,7 +177,6 @@ jobs:
             echo "- **${stack}**: ${result}" >> "${GITHUB_STEP_SUMMARY}"
           done
 
-  # The environment is on its own job: on the apply job it would change the OIDC subject AWS trusts
   approve:
     needs: plan
     runs-on: ubuntu-latest

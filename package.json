@@ -3,11 +3,7 @@
   "type": "module",
   "version": "5.9.3",
   "scripts": {
-    "update-version": "node ./scripts/prepare-release.js --version_num",
-    "tag-release": "node ./scripts/prepare-release.js --tag",
     "check-version": "node ./scripts/check-for-version.js",
-    "deploy-production": "node ./scripts/prepare-release.js --production",
-    "deploy-infrastructure": "node ./scripts/prepare-release.js --deployInfrastructure",
     "cli": "docker exec -it cli /bin/zsh",
     "postinstall": "cd wordpress/wp-content/plugins/cds-base && npm install && cd ../gc-post-meta && npm install && cd ../cds-wpml-mods/resources/js && npm install",
     "import": "node ./import/import.js",
@@ -35,12 +31,9 @@
     "inquirer": "^14.0.0",
     "node-notifier": "^10.0.1",
     "prettier": "^3.8.1",
-    "replace-in-file": "^8.4.0",
     "request-promise": "^4.2.6",
     "shelljs": "^0.10.0",
     "showdown": "^2.1.0",
-    "watch": "^1.0.2",
-    "yaml": "^2.8.2",
-    "yargs": "^18.0.0"
+    "watch": "^1.0.2"
   }
 }

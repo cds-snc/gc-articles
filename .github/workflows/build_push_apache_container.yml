@@ -53,9 +53,7 @@ jobs:
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
       - name: Docker image tag
-        run: |
-          VERSION=$(cat wordpress/docker/apache/VERSION | xargs)
-          echo "IMAGE_TAG=v$VERSION" >> $GITHUB_ENV
+        run: echo "IMAGE_TAG=sha-${GITHUB_SHA}" >> $GITHUB_ENV
 
       - name: Build container
         run: |
@@ -101,9 +99,7 @@ jobs:
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
       - name: Docker image tag
-        run: |
-          VERSION=$(cat wordpress/docker/apache/VERSION | xargs)
-          echo "IMAGE_TAG=v$VERSION" >> $GITHUB_ENV
+        run: echo "IMAGE_TAG=sha-${GITHUB_SHA}" >> $GITHUB_ENV
 
       - name: Build container
         run: |

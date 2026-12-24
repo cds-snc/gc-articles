@@ -285,61 +285,48 @@ phpcs ./wordpress/wp-content/plugins/cds-base/classes/Modules/Cleanup/Articles.p
 
 ## Deployments
 
-**NOTE** You will need to have [GitHub CLI](https://cli.github.com) installed to complete the following steps
+Releases are managed by [Release Please](https://github.com/googleapis/release-please). The app and its infrastructure share one version number.
 
-### 1) Bump the version number
+### Pull request titles
+
+Squash merge pull requests and give them a [Conventional Commits](https://www.conventionalcommits.org/) title. Release Please uses these titles to choose the next version and write the changelog:
+
+| Title | Effect on the next release |
+|---|---|
+| `feat: ...` | Minor version bump |
+| `fix: ...` | Patch version bump |
+| `feat!: ...` | Major version bump |
+| `chore:`, `docs:`, `refactor:`, ... | Patch version bump |
+| `ci:`, `test:`, `build:`, `revert:` | Do not create a release on their own |
+| Anything else | Left out of the changelog and version |
+
+To release a revert, title it `fix:`.
+
+### Staging
+
+Merging to `main` deploys to Staging. No release is needed. If anything in `wordpress/` changed, `Build and push container` builds a new image (and `Build and push Apache sidecar container` if `wordpress/docker/apache/` changed). `Terragrunt apply STAGING` waits for the images before deploying, and also applies any infrastructure changes.
+
+If a run fails, fix the cause and use **Re-run failed jobs**. If the container build failed, re-run it before re-running `Terragrunt apply STAGING`.
+
+### Production
+
+Merging the Release Please pull request, titled `chore: GC Articles release vX.Y.Z`, deploys to Production. There is no separate approval step, so before merging:
+
+1. Check your changes on Staging.
+2. Review the `Terragrunt plan PRODUCTION` comments on the pull request.
+
+The merge creates the tag and GitHub release, and builds the Production container. The `Terragrunt apply PRODUCTION` workflow waits for the container, then applies the infrastructure and deploys the app.
+
+If a run fails, fix the cause and use **Re-run failed jobs**. If the container build failed, re-run it first.
+
+### Rolling back
+
+To roll back the app, run `Terragrunt apply PRODUCTION` manually from `main` with the earlier release, in the Actions tab or with the [GitHub CLI](https://cli.github.com):
 
 ```sh
-npm run update-version
+gh workflow run terragrunt-apply-production.yml -f version=vX.Y.Z
 ```
 
-This script will automatically update the [VERSION, theme and plugin files](https://github.com/cds-snc/gc-articles/pull/1902) and create a PR titled `Version Bump [version number]`
+This keeps the current infrastructure. The next release deploys the latest app again.
 
-### 2) Visit Github and review/merge the Version bump PR that was created.
-
-### 3) Create and tag a release
-
-```sh
-npm run tag-release
-```
-
-This step will prompt for release notes and will automatically update the [environments.yml manifest file](https://github.com/cds-snc/gc-articles/blob/3fe5a1fe81a53d32c91fd86148092c27c86981a6/infrastructure/environments.yml)
-and create a PR titled `Release [version number]`.
-
-It will also create a tag and release on Github, and build and push Staging and Production containers tagged 
-with the version number to the container repositories for each environment.
-
-**IMPORTANT**: The tagged (i.e. v1.x.x) container needs to finish building before the Release PR is merged.  
-You can check via the Github actions tab.
-
-### 4) Visit Github and merge the Release PR that was created.
-
-This will cause the tagged release to be deployed to `Staging`.
-
-### 5) Production deployment
-
-You should always release to Staging first. The "tag-release" step above will build/tag/push both Staging and Production containers, so the Production deploy
-is a simple config change.
-
-When you're ready to deploy to Production, run the following command:
-
-```sh
-npm run deploy-production
-```
-
-This will first prompt you for the version you would like to deploy, and it will create a PR titled `Production release: [version number]` which simply
-updates the deployed versions manifest.
-
-:warning: Merging this PR will trigger a `Production` release.
-
-### Production infrastructure deployment
-
-When infrastructure changes are merged to `main`, they are automatically deployed to Staging.  To release these changes to Production, run the following:
-
-```
-npm run deploy-infrastructure
-```
-
-As with the other release commands, this will ask for a version number.  This will create a new git `infrastructure/vX.Y.Z` tag with `X.Y.Z` replaced by the version number.  Additionally a new PR will be created.  
-
-Once this release PR is merged, the infrastructure changes will be applied to Production.
+To roll back an infrastructure or Apache change, revert it in a `fix:` pull request and release it.

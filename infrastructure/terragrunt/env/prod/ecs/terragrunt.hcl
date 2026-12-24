@@ -2,10 +2,6 @@ include {
   path = find_in_parent_folders("root.hcl")
 }
 
-locals {
-  environments = yamldecode(file(find_in_parent_folders("environments.yml")))
-}
-
 dependencies {
   paths = ["../network", "../ecr", "../load-balancer", "../database"]
 }
@@ -78,7 +74,7 @@ inputs = {
 
   apache_repository_arn = dependency.ecr.outputs.apache_repository_arn
   apache_image          = dependency.ecr.outputs.apache_repository_url
-  apache_image_tag      = "v${local.environments.production.apache}"
+  apache_image_tag      = get_env("APACHE_IMAGE_TAG")
 
   database_host_secret_arn         = dependency.database.outputs.database_host_secret_arn
   database_name_secret_arn         = dependency.database.outputs.database_name_secret_arn

@@ -304,7 +304,7 @@ To release a revert, title it `fix:`.
 
 ### Staging
 
-Merging to `main` deploys to Staging. No release is needed. If anything in `wordpress/` changed, `Build and push container` builds a new image, and `Terragrunt apply STAGING` waits for it before deploying. That workflow also applies any infrastructure changes.
+Merging to `main` deploys to Staging. No release is needed. If anything in `wordpress/` changed, `Build and push container` builds a new image (and `Build and push Apache sidecar container` if `wordpress/docker/apache/` changed). `Terragrunt apply STAGING` waits for the images before deploying, and also applies any infrastructure changes.
 
 If a run fails, fix the cause and use **Re-run failed jobs**. If the container build failed, re-run it before re-running `Terragrunt apply STAGING`.
 
@@ -329,8 +329,4 @@ gh workflow run terragrunt-apply-production.yml -f version=vX.Y.Z
 
 This keeps the current infrastructure. The next release deploys the latest app again.
 
-To roll back an infrastructure change, revert it in a `fix:` pull request and release it.
-
-### Apache container
-
-The Apache sidecar is versioned separately. See [its deployment steps](wordpress/docker/apache/README.md).
+To roll back an infrastructure or Apache change, revert it in a `fix:` pull request and release it.

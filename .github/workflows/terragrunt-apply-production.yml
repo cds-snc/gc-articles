@@ -29,7 +29,6 @@ env:
   TF_VAR_sentinel_customer_id: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
   TF_VAR_sentinel_shared_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}
   TF_VAR_slack_webhook_url: ${{ secrets.PRODUCTION_SLACK_WEBHOOK_URL }}
-  STACKS: network hosted-zone ecr storage database load-balancer ecs alarms
 
 permissions: {}
 
@@ -44,6 +43,7 @@ jobs:
       wordpress_tag: ${{ steps.versions.outputs.wordpress_tag }}
       infrastructure_tag: ${{ steps.versions.outputs.infrastructure_tag }}
       infrastructure_sha: ${{ steps.versions.outputs.infrastructure_sha }}
+      apache_tag: ${{ steps.apache_image.outputs.tag }}
 
     steps:
       - name: Audit DNS requests
@@ -85,7 +85,7 @@ jobs:
           done
 
           if ! git merge-base --is-ancestor "refs/tags/${infrastructure_tag}" origin/main; then
-            echo "::error::${infrastructure_tag} is not a release tag on main"
+            echo "::error::waiting for ${infrastructure_tag} tag to be created timed out; check Release Please"
             exit 1
           fi
 
@@ -126,6 +126,14 @@ jobs:
           echo "::error::Could not find image ${WORDPRESS_TAG}. Check 'Build and push Production container'."
           exit 1
 
+      - name: Resolve Apache image
+        uses: ./.github/actions/resolve-image
+        id: apache_image
+        with:
+          repository: platform/apache
+          ref: ${{ steps.versions.outputs.infrastructure_sha }}
+          paths: wordpress/docker/apache .github/workflows/build_push_apache_container.yml
+
   apply:
     needs: validate
     runs-on: ubuntu-latest
@@ -135,6 +143,7 @@ jobs:
     env:
       TARGET_VERSION: ${{ needs.validate.outputs.infrastructure_tag }}
       WORDPRESS_IMAGE_TAG: ${{ needs.validate.outputs.wordpress_tag }}
+      APACHE_IMAGE_TAG: ${{ needs.validate.outputs.apache_tag }}
 
     steps:
       - name: Audit DNS requests
@@ -170,14 +179,41 @@ jobs:
           role-session-name: TFApply
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Terragrunt apply
-        working-directory: infrastructure/terragrunt/env/prod
-        run: |
-          for stack in ${STACKS}; do
-            echo "::group::${stack}"
-            (cd "${stack}" && terragrunt run -non-interactive -- apply -auto-approve)
-            echo "::endgroup::"
-          done
+      # No dependencies
+      - name: Terragrunt apply network
+        working-directory: infrastructure/terragrunt/env/prod/network
+        run: terragrunt run -non-interactive -- apply -auto-approve
+
+      - name: Terragrunt apply hosted-zone
+        working-directory: infrastructure/terragrunt/env/prod/hosted-zone
+        run: terragrunt run -non-interactive -- apply -auto-approve
+
+      - name: Terragrunt apply ecr
+        working-directory: infrastructure/terragrunt/env/prod/ecr
+        run: terragrunt run -non-interactive -- apply -auto-approve
+
+      - name: Terragrunt apply storage
+        working-directory: infrastructure/terragrunt/env/prod/storage
+        run: terragrunt run -non-interactive -- apply -auto-approve
+
+      # Network dependency
+      - name: Terragrunt apply database
+        working-directory: infrastructure/terragrunt/env/prod/database
+        run: terragrunt run -non-interactive -- apply -auto-approve
+
+      - name: Terragrunt apply load-balancer
+        working-directory: infrastructure/terragrunt/env/prod/load-balancer
+        run: terragrunt run -non-interactive -- apply -auto-approve
+
+      # Load-balancer & database dependency
+      - name: Terragrunt apply ecs
+        working-directory: infrastructure/terragrunt/env/prod/ecs
+        run: terragrunt run -non-interactive -- apply -auto-approve
+
+      # Depends on everything
+      - name: Terragrunt apply alarms
+        working-directory: infrastructure/terragrunt/env/prod/alarms
+        run: terragrunt run -non-interactive -- apply -auto-approve
 
       - name: Post to slack
         if: success()
@@ -188,16 +224,11 @@ jobs:
           json="{\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\":lapage: New GC Articles <${RELEASE_URL}|release has been deployed>!\"}}]}"
           curl -X POST -H 'Content-type: application/json' --data "${json}" "${SLACK_WEBHOOK}"
 
-      - name: Get Apache version
-        id: apache
-        if: always()
-        run: echo "version=v$(yq '.production.apache' < infrastructure/environments.yml)" >> "${GITHUB_OUTPUT}"
-
       - name: Report deployment to Sentinel
         if: always()
         uses: cds-snc/sentinel-forward-data-action@e358bf24b818e68a22c9736715a3b544851aaba8
         with:
-          input_data: '{"product": "articles", "sha": "${{ needs.validate.outputs.infrastructure_sha }}", "version": "Apache ${{ steps.apache.outputs.version }}, Wordpress ${{ needs.validate.outputs.wordpress_tag }}, Infrastructure ${{ needs.validate.outputs.infrastructure_tag }}", "repository": "${{ github.repository }}", "environment": "production", "status": "${{ job.status }}"}'
+          input_data: '{"product": "articles", "sha": "${{ needs.validate.outputs.infrastructure_sha }}", "version": "Apache ${{ needs.validate.outputs.apache_tag }}, Wordpress ${{ needs.validate.outputs.wordpress_tag }}, Infrastructure ${{ needs.validate.outputs.infrastructure_tag }}", "repository": "${{ github.repository }}", "environment": "production", "status": "${{ job.status }}"}'
           log_type: CDS_Product_Deployment_Data
           log_analytics_workspace_id: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
           log_analytics_workspace_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}

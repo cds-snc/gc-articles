@@ -1,5 +1,0 @@
-production:
-  apache: 1.6.0
-staging:
-  apache: 1.6.0
-  wordpress: 5.9.3

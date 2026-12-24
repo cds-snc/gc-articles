@@ -1,0 +1,60 @@
+name: Resolve container image
+description: >
+  Outputs the newest sha- image in ECR that was built from a commit on main.
+  Requires a full history checkout and AWS credentials for the registry's account.
+
+inputs:
+  repository:
+    description: ECR repository name
+    required: true
+  ref:
+    description: Commit to search back from
+    default: HEAD
+  paths:
+    description: Space separated paths that trigger an image build. A commit that changed them must have an image.
+    default: ""
+  allow-missing:
+    description: Output the tag of the ref itself when the image hasn't been built yet, for use in plans
+    default: "false"
+
+outputs:
+  tag:
+    description: Image tag to deploy
+    value: ${{ steps.resolve.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve image tag
+      id: resolve
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        REF: ${{ inputs.ref }}
+        IMAGE_PATHS: ${{ inputs.paths }}
+        ALLOW_MISSING: ${{ inputs.allow-missing }}
+      run: |
+        available_tags="$(aws ecr describe-images \
+          --repository-name "${REPOSITORY}" \
+          --filter tagStatus=TAGGED \
+          --query 'imageDetails[].imageTags[]' \
+          --output text | tr '\t' '\n')"
+
+        for sha in $(git rev-list --first-parent "${REF}"); do
+          if grep -qx "sha-${sha}" <<< "${available_tags}"; then
+            echo "tag=sha-${sha}" | tee -a "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          if [[ -n "${IMAGE_PATHS}" ]] && ! git diff --quiet "${sha}^" "${sha}" -- ${IMAGE_PATHS}; then
+            break
+          fi
+        done
+
+        if [[ "${ALLOW_MISSING}" == "true" ]]; then
+          echo "::warning::The ${REPOSITORY} image has not been built yet, using a placeholder tag"
+          echo "tag=sha-$(git rev-parse "${REF}")" | tee -a "${GITHUB_OUTPUT}"
+          exit 0
+        fi
+
+        echo "::error::No ${REPOSITORY} image found. Check that its build finished."
+        exit 1

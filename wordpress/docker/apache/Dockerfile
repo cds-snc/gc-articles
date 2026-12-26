@@ -1,4 +1,4 @@
-FROM httpd:2.4.71-alpine@sha256:74282c437088e363491f2c4e3aa035d74d4315a61a2312a0c41ffc2b1cfad4ba
+FROM httpd:2.4.72-alpine@sha256:c9b60c287935f552424a811c12636cb4a4fb909911137a7547a7b6a3a47aa2df
 
 WORKDIR /usr/src/wordpress
 

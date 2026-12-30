@@ -3,12 +3,17 @@ name: "Terragrunt apply STAGING"
 concurrency:
   group: terraform-staging
   cancel-in-progress: false
+  queue: max
 
 on:
   push:
     branches:
       - main
     paths:
+      - ".dockerignore"
+      - ".github/workflows/build_push_apache_container.yml"
+      - ".github/workflows/build_push_container.yml"
+      - "wordpress/**"
       - "infrastructure/terragrunt/aws/**"
       - "infrastructure/terragrunt/env/staging/**"
       - "infrastructure/terragrunt/env/common/**"
@@ -52,6 +57,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Terraform tools
@@ -69,6 +75,13 @@ jobs:
         id: filter
         with:
           filters: |
+            image:
+              - '.dockerignore'
+              - '.github/workflows/build_push_container.yml'
+              - 'wordpress/**'
+            apache:
+              - '.github/workflows/build_push_apache_container.yml'
+              - 'wordpress/docker/apache/**'
             common:
               - '.github/workflows/terragrunt-apply-staging.yml'
               - 'infrastructure/terragrunt/env/common/**'
@@ -106,6 +119,30 @@ jobs:
           role-session-name: TFApply
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Wait for the WordPress image
+        if: ${{ steps.filter.outputs.image == 'true' }}
+        run: |
+          for attempt in {1..60}; do
+            if aws ecr describe-images --repository-name platform/wordpress --image-ids imageTag="sha-${GITHUB_SHA}" > /dev/null; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Could not find image sha-${GITHUB_SHA}. Check 'Build and push container'."
+          exit 1
+
+      - name: Wait for the Apache image
+        if: ${{ steps.filter.outputs.apache == 'true' }}
+        run: |
+          for attempt in {1..60}; do
+            if aws ecr describe-images --repository-name platform/apache --image-ids imageTag="sha-${GITHUB_SHA}" > /dev/null; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Could not find image sha-${GITHUB_SHA}. Check 'Build and push Apache sidecar container'."
+          exit 1
+
       # No dependencies
       - name: Terragrunt apply network
         if: ${{ steps.filter.outputs.network == 'true' || steps.filter.outputs.common == 'true' }}
@@ -138,23 +175,44 @@ jobs:
         working-directory: infrastructure/terragrunt/env/staging/load-balancer
         run: terragrunt run -non-interactive -- apply -auto-approve
 
+      - name: Resolve WordPress image
+        if: ${{ steps.filter.outputs.image == 'true' || steps.filter.outputs.apache == 'true' || steps.filter.outputs.ecs == 'true' || steps.filter.outputs.alarms == 'true' || steps.filter.outputs.common == 'true' }}
+        uses: ./.github/actions/resolve-image
+        id: wordpress_image
+        with:
+          repository: platform/wordpress
+
+      - name: Resolve Apache image
+        if: ${{ steps.filter.outputs.image == 'true' || steps.filter.outputs.apache == 'true' || steps.filter.outputs.ecs == 'true' || steps.filter.outputs.alarms == 'true' || steps.filter.outputs.common == 'true' }}
+        uses: ./.github/actions/resolve-image
+        id: apache_image
+        with:
+          repository: platform/apache
+          paths: wordpress/docker/apache .github/workflows/build_push_apache_container.yml
+
       # Load-balancer & database dependency
       - name: Terragrunt apply ecs
-        if: ${{ steps.filter.outputs.ecs == 'true' || steps.filter.outputs.common == 'true' }}
+        if: ${{ steps.filter.outputs.image == 'true' || steps.filter.outputs.apache == 'true' || steps.filter.outputs.ecs == 'true' || steps.filter.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/ecs
+        env:
+          WORDPRESS_IMAGE_TAG: ${{ steps.wordpress_image.outputs.tag }}
+          APACHE_IMAGE_TAG: ${{ steps.apache_image.outputs.tag }}
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       # Depends on everything
       - name: Terragrunt apply alarms
         if: ${{ steps.filter.outputs.alarms == 'true' || steps.filter.outputs.common == 'true' }}
         working-directory: infrastructure/terragrunt/env/staging/alarms
+        env:
+          WORDPRESS_IMAGE_TAG: ${{ steps.wordpress_image.outputs.tag }}
+          APACHE_IMAGE_TAG: ${{ steps.apache_image.outputs.tag }}
         run: terragrunt run -non-interactive -- apply -auto-approve
 
       - name: Report deployment to Sentinel
         if: always()
         uses: cds-snc/sentinel-forward-data-action@e358bf24b818e68a22c9736715a3b544851aaba8
         with:
-          input_data: '{"product": "articles", "sha": "${{ github.sha }}", "version": "Infrastructure ${{ github.sha }}", "repository": "${{ github.repository }}", "environment": "staging", "status": "${{ job.status }}"}'
+          input_data: '{"product": "articles", "sha": "${{ github.sha }}", "version": "Infrastructure ${{ github.sha }}, Wordpress ${{ steps.wordpress_image.outputs.tag }}, Apache ${{ steps.apache_image.outputs.tag }}", "repository": "${{ github.repository }}", "environment": "staging", "status": "${{ job.status }}"}'
           log_type: CDS_Product_Deployment_Data
           log_analytics_workspace_id: ${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}
           log_analytics_workspace_key: ${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}

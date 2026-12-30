@@ -3,13 +3,15 @@ name: "Terragrunt plan PRODUCTION"
 concurrency:
   group: terraform-production
   cancel-in-progress: false
+  queue: max
 
 on:
   pull_request:
     branches:
       - main
     paths:
-      - "infrastructure/environments.yml"
+      - "VERSION"
+      - ".github/workflows/terragrunt-plan-production.yml"
 
 env:
   AWS_REGION: ca-central-1
@@ -26,23 +28,66 @@ env:
 permissions: {}
 
 jobs:
-  environments-manifest:
+  get-version:
+    runs-on: ubuntu-latest
     permissions:
+      id-token: write
       contents: read
-    uses: ./.github/workflows/environments-manifest.yml
+    outputs:
+      version: ${{ steps.get-version.outputs.version }}
+      apache_tag: ${{ steps.apache_image.outputs.tag }}
+    steps:
+      - name: Audit DNS requests
+        uses: cds-snc/dns-proxy-action@db1dcfd7d049041985df926671cae9d356738008 # v1.2.2
+        env:
+          DNS_PROXY_FORWARDTOSENTINEL: "true"
+          DNS_PROXY_LOGANALYTICSWORKSPACEID: "${{ secrets.LOG_ANALYTICS_WORKSPACE_ID }}"
+          DNS_PROXY_LOGANALYTICSSHAREDKEY: "${{ secrets.LOG_ANALYTICS_WORKSPACE_KEY }}"
+          DNS_PROXY_SAFELIST: "${{ vars.DNS_PROXY_SAFELIST }}"
+          DNS_PROXY_WILDCARDGREEDY: "true"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get version to plan
+        id: get-version
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid version in VERSION"
+            exit 1
+          fi
+          echo "version=v${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::472286471787:role/gc-articles-plan
+          role-session-name: ECRCheck
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Resolve Apache image
+        uses: ./.github/actions/resolve-image
+        id: apache_image
+        with:
+          repository: platform/apache
+          paths: wordpress/docker/apache .github/workflows/build_push_apache_container.yml
+          allow-missing: "true"
 
   terragrunt-plan-production:
-    needs: environments-manifest
+    needs: get-version
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
       pull-requests: write
     env:
-      TARGET_VERSION: ${{ needs.environments-manifest.outputs.PROD_INFRASTRUCTURE }}
-      PREVIOUS_VERSION: ${{ needs.environments-manifest.outputs.PREV_PROD_INFRASTRUCTURE }}
-
-    if: needs.environments-manifest.outputs.CONTAINER_DEPLOYMENT == 'false'
+      TARGET_VERSION: ${{ github.event.pull_request.head.sha }}
+      WORDPRESS_IMAGE_TAG: ${{ needs.get-version.outputs.version }}
+      APACHE_IMAGE_TAG: ${{ needs.get-version.outputs.apache_tag }}
 
     steps:
       - name: Audit DNS requests
@@ -57,13 +102,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TARGET_VERSION }}
           persist-credentials: false
 
       - name: Setup Terraform tools
         uses: cds-snc/terraform-tools-setup@36df0d7572a15921998170395475093c183d720a # v1.3.0
         env:
-          CONFTEST_VERSION: 0.36.0 
+          CONFTEST_VERSION: 0.36.0
           CONFTEST_CHECKSUM: d98783276c4fd47c779a1ece4c0decba9ee6462687839d25389882a468c362cc
           TERRAFORM_VERSION: 1.17.3
           TERRAFORM_CHECKSUM: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
@@ -72,42 +116,6 @@ jobs:
           TF_SUMMARIZE_VERSION: 0.3.5
           TF_SUMMARIZE_CHECKSUM: e0ea7b514f7a57a85e5e4594acdccbf2dce3af7e00fe90580b2ad9cc1288d317
           TRUFFLEHOG_VERSION: NONE
-
-      - uses: cds-snc/paths-filter@b316143212d841aed668b7b29240c719d603a9b9 # v2.10.4
-        id: filter
-        with:
-          ref: ${{ env.TARGET_VERSION }}
-          base: ${{ env.PREVIOUS_VERSION }}
-          filters: |
-            common:
-              - '.github/workflows/terragrunt-plan-production.yml'
-              - 'infrastructure/terragrunt/env/common/**'
-              - 'infrastructure/terragrunt/env/root.hcl'
-              - 'infrastructure/terragrunt/env/prod/env_vars.hcl'
-            alarms:
-              - 'infrastructure/terragrunt/aws/alarms/**'
-              - 'infrastructure/terragrunt/env/prod/alarms/**'
-            database:
-              - 'infrastructure/terragrunt/aws/database/**'
-              - 'infrastructure/terragrunt/env/prod/database/**'
-            ecr:
-              - 'infrastructure/terragrunt/aws/ecr/**'
-              - 'infrastructure/terragrunt/env/prod/ecr/**'
-            ecs:
-              - 'infrastructure/terragrunt/aws/ecs/**'
-              - 'infrastructure/terragrunt/env/prod/ecs/**'
-            hosted-zone:
-              - 'infrastructure/terragrunt/aws/hosted-zone/**'
-              - 'infrastructure/terragrunt/env/prod/hosted-zone/**'
-            load-balancer:
-              - 'infrastructure/terragrunt/aws/load-balancer/**'
-              - 'infrastructure/terragrunt/env/prod/load-balancer/**'
-            network:
-              - 'infrastructure/terragrunt/aws/network/**'
-              - 'infrastructure/terragrunt/env/prod/network/**'
-            storage:
-              - 'infrastructure/terragrunt/aws/storage/**'
-              - 'infrastructure/terragrunt/env/prod/storage/**'
 
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
@@ -118,7 +126,6 @@ jobs:
 
       # No dependencies
       - name: Terragrunt plan network
-        if: ${{ steps.filter.outputs.network == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/network"
@@ -128,7 +135,6 @@ jobs:
           terragrunt: "true"
 
       - name: Terragrunt plan hosted-zone
-        if: ${{ steps.filter.outputs.hosted-zone == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/hosted-zone"
@@ -138,7 +144,6 @@ jobs:
           terragrunt: "true"
 
       - name: Terragrunt plan ecr
-        if: ${{ steps.filter.outputs.ecr == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/ecr"
@@ -148,7 +153,6 @@ jobs:
           terragrunt: "true"
 
       - name: Terragrunt plan storage
-        if: ${{ steps.filter.outputs.storage == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/storage"
@@ -159,7 +163,6 @@ jobs:
 
       # Network dependency
       - name: Terragrunt plan database
-        if: ${{ steps.filter.outputs.database == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/database"
@@ -169,7 +172,6 @@ jobs:
           terragrunt: "true"
 
       - name: Terragrunt plan load-balancer
-        if: ${{ steps.filter.outputs.load-balancer == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/load-balancer"
@@ -181,7 +183,6 @@ jobs:
 
       # Load-balancer & database dependency
       - name: Terragrunt plan ecs
-        if: ${{ steps.filter.outputs.ecs == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/ecs"
@@ -192,7 +193,6 @@ jobs:
 
       # Depends on everything
       - name: Terragrunt plan alarms
-        if: ${{ steps.filter.outputs.alarms == 'true' || steps.filter.outputs.common == 'true' }}
         uses: cds-snc/terraform-plan@53eeff03689c2f21ffed8069d3a83efa1eb2552d # v5.0.6
         with:
           directory: "infrastructure/terragrunt/env/prod/alarms"

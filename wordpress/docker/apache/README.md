@@ -1,22 +1,9 @@
 # Apache sidecar deployment
 
-Making changes to any files in this directory and merging to main through a PR will trigger a new Apache container
-build and push to ECR (both Staging and Production).
+Apache is deployed the same way as the rest of GC Articles. There is no version to bump.
 
-In order to deploy the new container, you will need to create a separate PR updating the Apache entry in the
-`infrastructure/environments.yml` file.
+1. Make changes to the files in `wordpress/docker/apache/` and merge them to `main` through a PR.
+2. A new container is built and pushed to ECR (both Staging and Production), tagged `sha-<commit>`, and deployed to Staging.
+3. Merge the Release PR to deploy it to Production.
 
-## Steps to deploy
-
-**NOTE**: You can only deploy to one environment at a time. So during Step 2, ensure you're only updating either the
-Production or the Staging version.
-
-### 1. Prepare container(s)
-- Make changes to any files in `wordpress/docker/apache/`
-- Bump version in `wordpress/docker/apache/VERSION`
-- Create PR
-- Merge PR (New container is pushed to ECR with tag from VERSION file)
-### 2. Deploy container(s)
-- Bump version(s) in `infrastructure/environments.yml`
-- Create Release PR
-- Merge PR (New container is deployed to the environment(s))
+See [Deployments](../../../README.md#deployments) for details.
